@@ -1,0 +1,91 @@
+{
+  "timestamp": "2026-12-11 00:04:13",
+  "base_url": "http://127.0.0.1:8001",
+  "virtual_users": 100,
+  "duration_seconds": 61.25,
+  "total_requests": 2857,
+  "successful_requests": 2857,
+  "failed_requests": 0,
+  "error_rate_pct": 0.0,
+  "rps": 46.64,
+  "response_time_ms": {
+    "min": 64.63,
+    "avg": 2011.02,
+    "p95": 5709.98,
+    "max": 12324.31
+  },
+  "endpoints": {
+    "GET /api/categories": {
+      "count": 362,
+      "success": 362,
+      "failed": 0,
+      "min_ms": 124.15,
+      "avg_ms": 1981.26,
+      "p95_ms": 5833.46,
+      "max_ms": 10307.99
+    },
+    "GET /api/profile/finance": {
+      "count": 358,
+      "success": 358,
+      "failed": 0,
+      "min_ms": 181.62,
+      "avg_ms": 2015.32,
+      "p95_ms": 5510.29,
+      "max_ms": 12324.31
+    },
+    "GET /dashboard": {
+      "count": 351,
+      "success": 351,
+      "failed": 0,
+      "min_ms": 64.63,
+      "avg_ms": 2001.76,
+      "p95_ms": 5429.54,
+      "max_ms": 9530.85
+    },
+    "GET /health": {
+      "count": 363,
+      "success": 363,
+      "failed": 0,
+      "min_ms": 158.91,
+      "avg_ms": 2032.97,
+      "p95_ms": 5756.46,
+      "max_ms": 12176.84
+    },
+    "GET /prediction": {
+      "count": 353,
+      "success": 353,
+      "failed": 0,
+      "min_ms": 182.18,
+      "avg_ms": 2042.09,
+      "p95_ms": 5948.04,
+      "max_ms": 12206.08
+    },
+    "GET /savings-tips": {
+      "count": 359,
+      "success": 359,
+      "failed": 0,
+      "min_ms": 134.33,
+      "avg_ms": 2064.67,
+      "p95_ms": 6034.13,
+      "max_ms": 11811.95
+    },
+    "GET /statements/summary": {
+      "count": 361,
+      "success": 361,
+      "failed": 0,
+      "min_ms": 153.11,
+      "avg_ms": 1895.96,
+      "p95_ms": 5353.13,
+      "max_ms": 8937.29
+    },
+    "GET /transactions": {
+      "count": 350,
+      "success": 350,
+      "failed": 0,
+      "min_ms": 126.68,
+      "avg_ms": 2056.25,
+      "p95_ms": 5846.7,
+      "max_ms": 10109.96
+    }
+  }
+}

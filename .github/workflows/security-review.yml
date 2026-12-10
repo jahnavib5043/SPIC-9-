@@ -1,0 +1,101 @@
+name: Automated Security Review (SAST, DAST & Dependencies)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security-assessment:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Detect Backend Stack
+        id: detect
+        run: |
+          if [ -f "PayPilot/backend/requirements.txt" ] || [ -f "requirements.txt" ]; then
+            echo "stack=python" >> "$GITHUB_OUTPUT"
+            echo "Detected Python backend"
+          elif [ -f "package.json" ]; then
+            echo "stack=node" >> "$GITHUB_OUTPUT"
+            echo "Detected Node.js backend"
+          elif [ -f "pom.xml" ]; then
+            echo "stack=java" >> "$GITHUB_OUTPUT"
+            echo "Detected Java/Spring Boot backend"
+          elif [ -f "go.mod" ]; then
+            echo "stack=go" >> "$GITHUB_OUTPUT"
+            echo "Detected Go backend"
+          else
+            echo "stack=generic" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Python Backend & Security Tools
+        if: steps.detect.outputs.stack == 'python'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r PayPilot/backend/requirements.txt
+          pip install semgrep pip-audit bandit
+
+      - name: Run SAST (Semgrep)
+        continue-on-error: true
+        run: |
+          mkdir -p "Vulnerability Test Results"
+          semgrep scan --config auto --json --output "Vulnerability Test Results/semgrep.json" . || true
+
+      - name: Run Secret Scan (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Dependency Scan (Trivy FS)
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'json'
+          output: 'Vulnerability Test Results/trivy-fs.json'
+          severity: 'CRITICAL,HIGH,MEDIUM'
+
+      - name: Run Python Dependency Audit (pip-audit)
+        if: steps.detect.outputs.stack == 'python'
+        continue-on-error: true
+        run: |
+          pip-audit -r PayPilot/backend/requirements.txt -f json -o "Vulnerability Test Results/pip-audit.json" || true
+
+      - name: Run Non-Destructive API Checks & Generate Reports
+        run: |
+          python scripts/security_audit.py --fail-on-critical
+
+      - name: Publish GitHub Actions Step Summary
+        if: always()
+        run: |
+          if [ -f "Vulnerability Test Results/executive-summary.md" ]; then
+            cat "Vulnerability Test Results/executive-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Security Reports Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-test-results
+          path: Vulnerability Test Results/
+          retention-days: 30
+

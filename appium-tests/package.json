@@ -1,0 +1,14 @@
+{
+  "name": "paypilot-appium-tests",
+  "version": "1.0.0",
+  "description": "Appium WebdriverIO E2E test suite and Excel test report generator for PayPilot Flutter Mobile App",
+  "main": "tests/app-e2e-tests.js",
+  "scripts": {
+    "test": "node tests/app-e2e-tests.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "webdriverio": "^9.0.0"
+  }
+}
+

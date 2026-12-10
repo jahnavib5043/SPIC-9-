@@ -1,0 +1,17 @@
+{
+  "name": "paypilot-selenium-tests",
+  "version": "1.0.0",
+  "description": "Selenium WebDriver E2E test suite and Excel test report generator for PayPilot Web Frontend",
+  "main": "tests/login-tests.js",
+  "scripts": {
+    "test": "node tests/login-tests.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.25.0"
+  },
+  "devDependencies": {
+    "chromedriver": "^129.0.0"
+  }
+}
+
