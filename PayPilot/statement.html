@@ -106,6 +106,7 @@
     const token = localStorage.getItem('paypilot_token');
     if (!token) window.location.href = '/login.html';
     const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
     async function api(path) {
       const res = await fetch(path, { headers: { Authorization: 'Bearer ' + token } });
@@ -148,18 +149,18 @@
 
       const cb = document.getElementById('catBreakdown');
       cb.innerHTML = (d.category_breakdown || []).map(c =>
-        `<div style="background:var(--bg);padding:8px 12px;border-radius:10px;font-size:0.85rem"><strong>${c.category}</strong>: ${inr(c.amount)}</div>`
+        `<div style="background:var(--bg);padding:8px 12px;border-radius:10px;font-size:0.85rem"><strong>${escHtml(c.category)}</strong>: ${inr(c.amount)}</div>`
       ).join('') || '<span style="color:var(--muted)">No expenses in this period.</span>';
 
       const tbody = document.getElementById('txBody');
       tbody.innerHTML = (d.transactions || []).map(t => `
         <tr>
-          <td>${t.transaction_date}</td>
-          <td>${t.merchant}</td>
-          <td>${t.category}</td>
-          <td>${t.payment_method}</td>
-          <td><span class="badge ${t.tx_type === 'CREDIT' ? 'credit' : 'debit'}">${t.tx_type || 'DEBIT'}</span></td>
-          <td>${t.owner_type || 'Unassigned'}</td>
+          <td>${escHtml(t.transaction_date)}</td>
+          <td>${escHtml(t.merchant)}</td>
+          <td>${escHtml(t.category)}</td>
+          <td>${escHtml(t.payment_method)}</td>
+          <td><span class="badge ${t.tx_type === 'CREDIT' ? 'credit' : 'debit'}">${escHtml(t.tx_type || 'DEBIT')}</span></td>
+          <td>${escHtml(t.owner_type || 'Unassigned')}</td>
           <td style="font-weight:600">${inr(t.amount)}</td>
         </tr>
       `).join('');

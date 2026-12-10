@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    ALLOWED_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000,http://10.0.2.2:8000"
 
     ANTHROPIC_API_KEY: str | None = None
     PAYPILOT_AI_MODEL: str = "claude-3-5-haiku-latest"

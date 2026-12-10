@@ -5,7 +5,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from reportlab.graphics.charts.barcharts import VerticalBarChart
@@ -39,6 +39,7 @@ from auth import (
     rate_limit,
     verify_password,
 )
+from config import get_settings
 from database import get_db, init_db
 from models import (
     AffordabilityGoal,
@@ -121,13 +122,29 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="PayPilot API", version="1.0.0", lifespan=lifespan)
 
+_allowed_origins = [
+    o.strip() for o in get_settings().ALLOWED_ORIGINS.split(",") if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault(
+        "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+    )
+    return response
 
 
 def _tx_to_dict(t: Transaction) -> dict:
@@ -207,7 +224,10 @@ def health_check():
 
 # --- Auth ---
 @app.post(
-    "/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", 15, 60))],
 )
 def register(payload: UserRegister, db: Session = Depends(get_db)):
     existing = (
@@ -368,6 +388,17 @@ def create_transaction(
     owner_type = payload.owner_type
     ledger_person_id = payload.ledger_person_id
     split_percent = payload.split_percent
+    if ledger_person_id is not None:
+        owned_person = (
+            db.query(LedgerPerson)
+            .filter(
+                LedgerPerson.id == ledger_person_id,
+                LedgerPerson.user_id == current_user.id,
+            )
+            .first()
+        )
+        if not owned_person:
+            raise HTTPException(status_code=404, detail="Ledger person not found.")
     if owner_type is None or (owner_type == "MINE" and ledger_person_id is None):
         matched_rule, ambiguous = match_ledger_rule(
             db, current_user.id, payload.merchant, notes=payload.notes
