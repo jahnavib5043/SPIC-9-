@@ -1,0 +1,18 @@
+[tool.ruff.lint]
+ignore = ["B008"]
+
+[tool.pyright]
+extraPaths = [
+  ".",
+  "C:/Users/Admin/AppData/Local/Programs/Python/Python312/Lib/site-packages"
+]
+
+[tool.pyrefly]
+search-path = [
+  ".",
+  "C:/Users/Admin/AppData/Local/Programs/Python/Python312/Lib/site-packages"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

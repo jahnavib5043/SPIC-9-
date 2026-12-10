@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayPilot — Statements</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#1E1E2F; --surface:#27293D; --primary:#6C63FF; --accent:#00F2FE; --text:#F4F5F7; --muted:#9A9CB8; --green:#2CE59B; --red:#FF5C75; }
+    * { box-sizing:border-box; font-family:'Outfit',sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
+    .container { max-width:1100px; margin:0 auto; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+    .btn { padding:10px 16px; border-radius:10px; border:none; font-weight:600; cursor:pointer; background:var(--primary); color:#fff; text-decoration:none; display:inline-block; }
+    .btn.secondary { background:var(--surface); border:1px solid rgba(255,255,255,0.12); }
+    .card { background:var(--surface); border-radius:16px; padding:18px; margin-bottom:16px; border:1px solid rgba(255,255,255,0.06); }
+    .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; align-items:end; }
+    label { display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px; }
+    select, input { width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:var(--bg); color:var(--text); }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:16px; }
+    .kpi h4 { margin:0 0 6px; font-size:0.82rem; color:var(--muted); font-weight:500; }
+    .kpi .val { font-size:1.35rem; font-weight:700; }
+    table { width:100%; border-collapse:collapse; font-size:0.9rem; }
+    th, td { padding:10px 8px; text-align:left; border-bottom:1px solid rgba(255,255,255,0.06); }
+    th { color:var(--muted); font-weight:500; }
+    .badge { padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:600; }
+    .debit { background:rgba(255,92,117,0.16); color:var(--red); }
+    .credit { background:rgba(44,229,155,0.16); color:var(--green); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h2 style="margin:0">Financial Statements</h2>
+        <div style="color:var(--muted);font-size:0.85rem">Credits are listed for reference and excluded from spending totals</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a href="/index.html" class="btn secondary">← Dashboard</a>
+        <button class="btn" onclick="exportFile('csv')">Export CSV</button>
+        <button class="btn" style="background:linear-gradient(135deg,#6C63FF,#00F2FE);color:#111" onclick="exportFile('pdf')">Export PDF</button>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="filters">
+        <div>
+          <label>Month</label>
+          <select id="fMonth">
+            <option value="">All Months</option>
+            <option value="1">January</option><option value="2">February</option><option value="3">March</option>
+            <option value="4">April</option><option value="5">May</option><option value="6">June</option>
+            <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select>
+        </div>
+        <div>
+          <label>Year</label>
+          <input type="number" id="fYear" placeholder="2026" min="2020" max="2100">
+        </div>
+        <div>
+          <label>Category</label>
+          <select id="fCategory"><option value="">All Categories</option></select>
+        </div>
+        <div>
+          <label>Payment Method</label>
+          <select id="fMethod">
+            <option value="">All Methods</option>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+            <option value="Cash">Cash</option>
+            <option value="Bank Sync">Bank Sync</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
+        </div>
+        <button class="btn" onclick="loadStatement()">Apply Filters</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="card kpi"><h4>Total Spending (excl. Credits)</h4><div class="val" id="kSpend">₹0</div></div>
+      <div class="card kpi"><h4>Total Credits</h4><div class="val" id="kCredit" style="color:var(--green)">₹0</div></div>
+      <div class="card kpi"><h4>Transactions</h4><div class="val" id="kCount">0</div></div>
+      <div class="card kpi"><h4>Top Merchant</h4><div class="val" id="kTop" style="font-size:1.1rem">—</div></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Category Breakdown</h3>
+      <div id="catBreakdown" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+    </div>
+
+    <div class="card" style="overflow-x:auto">
+      <h3 style="margin-top:0">Transactions</h3>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Merchant</th><th>Category</th><th>Method</th><th>Type</th><th>Owner</th><th>Amount</th></tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const token = localStorage.getItem('paypilot_token');
+    if (!token) window.location.href = '/login.html';
+    const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+    async function api(path) {
+      const res = await fetch(path, { headers: { Authorization: 'Bearer ' + token } });
+      if (res.status === 401) { localStorage.clear(); window.location.href = '/login.html'; }
+      return res;
+    }
+
+    function queryParams() {
+      const p = new URLSearchParams();
+      const m = document.getElementById('fMonth').value;
+      const y = document.getElementById('fYear').value;
+      const c = document.getElementById('fCategory').value;
+      const pm = document.getElementById('fMethod').value;
+      if (m) p.set('month', m);
+      if (y) p.set('year', y);
+      if (c) p.set('category', c);
+      if (pm) p.set('payment_method', pm);
+      return p.toString();
+    }
+
+    async function loadCategories() {
+      const res = await api('/api/categories');
+      const data = await res.json();
+      const sel = document.getElementById('fCategory');
+      (data.categories || []).forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c; opt.textContent = c;
+        sel.appendChild(opt);
+      });
+    }
+
+    async function loadStatement() {
+      const qs = queryParams();
+      const res = await api('/statements/summary' + (qs ? '?' + qs : ''));
+      const d = await res.json();
+      document.getElementById('kSpend').textContent = inr(d.total_spending);
+      document.getElementById('kCredit').textContent = inr(d.total_credits);
+      document.getElementById('kCount').textContent = d.transaction_count;
+      document.getElementById('kTop').textContent = d.top_merchant || '—';
+
+      const cb = document.getElementById('catBreakdown');
+      cb.innerHTML = (d.category_breakdown || []).map(c =>
+        `<div style="background:var(--bg);padding:8px 12px;border-radius:10px;font-size:0.85rem"><strong>${c.category}</strong>: ${inr(c.amount)}</div>`
+      ).join('') || '<span style="color:var(--muted)">No expenses in this period.</span>';
+
+      const tbody = document.getElementById('txBody');
+      tbody.innerHTML = (d.transactions || []).map(t => `
+        <tr>
+          <td>${t.transaction_date}</td>
+          <td>${t.merchant}</td>
+          <td>${t.category}</td>
+          <td>${t.payment_method}</td>
+          <td><span class="badge ${t.tx_type === 'CREDIT' ? 'credit' : 'debit'}">${t.tx_type || 'DEBIT'}</span></td>
+          <td>${t.owner_type || 'Unassigned'}</td>
+          <td style="font-weight:600">${inr(t.amount)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function exportFile(fmt) {
+      const qs = queryParams();
+      const res = await api('/statements/export?format=' + fmt + (qs ? '&' + qs : ''));
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'paypilot_statement.' + fmt;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    loadCategories().then(loadStatement);
+  </script>
+</body>
+</html>
+

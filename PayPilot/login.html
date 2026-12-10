@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayPilot — Sign In</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #1E1E2F;
+      --surface: #27293D;
+      --primary: #6C63FF;
+      --accent: #00F2FE;
+      --text: #F4F5F7;
+      --muted: #9A9CB8;
+      --danger: #FF5C75;
+    }
+    * { box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; background: radial-gradient(circle at top right, rgba(108,99,255,0.22), transparent 45%), var(--bg);
+      color: var(--text); display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: var(--surface); border-radius: 20px;
+      padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.06);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .brand img { width: 40px; height: 40px; }
+    .brand h1 { margin: 0; font-size: 1.5rem; font-weight: 700; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; background: var(--bg); padding: 4px; border-radius: 12px; }
+    .tab { padding: 10px; border: none; background: transparent; color: var(--muted); font-weight: 600; border-radius: 9px; cursor: pointer; }
+    .tab.active { background: var(--primary); color: #fff; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    input {
+      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+      background: var(--bg); color: var(--text); margin-bottom: 14px; font-size: 0.95rem;
+    }
+    button.submit {
+      width: 100%; padding: 13px; border: none; border-radius: 12px; font-weight: 600; font-size: 1rem;
+      background: linear-gradient(135deg, var(--primary), #544CE8); color: #fff; cursor: pointer;
+    }
+    .msg { margin-top: 12px; font-size: 0.9rem; color: var(--danger); min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <img src="/icon.svg" alt="PayPilot">
+      <div>
+        <h1>PayPilot</h1>
+        <div style="font-size:0.8rem;color:var(--muted)">AI Personal Finance for India (₹)</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" id="tabLogin" onclick="switchMode('login')">Login</button>
+      <button class="tab" id="tabRegister" onclick="switchMode('register')">Register</button>
+    </div>
+
+    <form id="authForm" onsubmit="handleSubmit(event)">
+      <div id="registerFields" style="display:none">
+        <label>Full Name</label>
+        <input type="text" id="name" placeholder="Aarav Sharma">
+        <label>Phone Number</label>
+        <input type="tel" id="phone" placeholder="+91 9876543210">
+      </div>
+      <label>Email Address</label>
+      <input type="email" id="email" required placeholder="you@example.com">
+      <label>Password</label>
+      <input type="password" id="password" required minlength="6" placeholder="••••••••">
+      <button type="submit" class="submit" id="submitBtn">Sign In</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </div>
+
+  <script>
+    if (localStorage.getItem('paypilot_token')) {
+      window.location.href = '/index.html';
+    }
+    let mode = 'login';
+    function switchMode(m) {
+      mode = m;
+      document.getElementById('registerFields').style.display = m === 'register' ? 'block' : 'none';
+      document.getElementById('tabLogin').classList.toggle('active', m === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', m === 'register');
+      document.getElementById('submitBtn').textContent = m === 'login' ? 'Sign In' : 'Create Account';
+      document.getElementById('msg').textContent = '';
+    }
+    async function handleSubmit(e) {
+      e.preventDefault();
+      const msg = document.getElementById('msg');
+      msg.textContent = '';
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const body = mode === 'register'
+        ? { name: document.getElementById('name').value.trim(), phone: document.getElementById('phone').value.trim(), email, password }
+        : { email, password };
+      try {
+        const res = await fetch(mode === 'register' ? '/register' : '/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          msg.textContent = data.detail || 'Authentication failed';
+          return;
+        }
+        localStorage.setItem('paypilot_token', data.access_token);
+        localStorage.setItem('paypilot_user', JSON.stringify({ name: data.name, email: data.email, user_id: data.user_id }));
+        window.location.href = '/index.html';
+      } catch (err) {
+        msg.textContent = 'Network error. Please try again.';
+      }
+    }
+  </script>
+</body>
+</html>
+

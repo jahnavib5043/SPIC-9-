@@ -1,0 +1,27 @@
+name: paypilot
+description: PayPilot - AI-powered personal finance manager for Indian users
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.2
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  intl: ^0.19.0
+  google_fonts: ^6.2.1
+  permission_handler: ^11.3.1
+  flutter_sms_inbox: ^1.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+

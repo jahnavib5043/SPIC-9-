@@ -1,0 +1,18 @@
+{
+  "name": "PayPilot - AI Personal Finance",
+  "short_name": "PayPilot",
+  "description": "AI-powered personal finance manager for Indian users (INR)",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#1E1E2F",
+  "theme_color": "#6C63FF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+

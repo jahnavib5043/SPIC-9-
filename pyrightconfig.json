@@ -1,0 +1,9 @@
+{
+  "include": ["PayPilot/backend"],
+  "extraPaths": [
+    "PayPilot/backend",
+    "C:/Users/Admin/AppData/Local/Programs/Python/Python312/Lib/site-packages"
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayPilot — AI Personal Finance</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#6C63FF">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root { --bg:#1E1E2F; --surface:#27293D; --primary:#6C63FF; --accent:#00F2FE; --text:#F4F5F7; --muted:#9A9CB8; --green:#2CE59B; --amber:#FFB547; --red:#FF5C75; }
+    * { box-sizing:border-box; font-family:'Outfit',sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); }
+    .app-shell { display:flex; min-height:100vh; }
+    .nav { width:240px; flex-shrink:0; display:flex; flex-direction:column; padding:20px 14px; background:var(--surface); border-right:1px solid rgba(255,255,255,0.06); gap:16px; position:sticky; top:0; height:100vh; }
+    .nav-brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.25rem; padding:4px 8px; }
+    .nav-brand img { width:32px; height:32px; }
+    .nav-links { display:flex; flex-direction:column; gap:8px; flex:1; }
+    .tab-btn, .btn { padding:10px 14px; border-radius:10px; border:none; font-weight:600; cursor:pointer; background:var(--bg); color:var(--muted); text-decoration:none; font-size:0.9rem; text-align:left; }
+    .nav-links .tab-btn, .nav-links .btn { width:100%; display:block; }
+    .nav-links .btn.danger { margin-top:auto; }
+    .tab-btn.active, .btn.primary { background:var(--primary); color:#fff; }
+    .btn.accent { background:linear-gradient(135deg,var(--primary),var(--accent)); color:#111; }
+    .btn.danger { background:rgba(255,92,117,0.18); color:var(--red); }
+    .container { flex:1; min-width:0; max-width:1240px; margin:0 auto; padding:24px; }
+    @media (max-width: 820px) {
+      .app-shell { flex-direction:column; }
+      .nav { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid rgba(255,255,255,0.06); }
+      .nav-links { flex-direction:row; flex-wrap:wrap; }
+      .nav-links .tab-btn, .nav-links .btn { width:auto; }
+      .nav-links .btn.danger { margin-top:0; }
+    }
+    .banner { background:rgba(255,181,71,0.14); border:1px solid var(--amber); color:var(--amber); padding:12px 16px; border-radius:12px; margin-bottom:16px; display:none; justify-content:space-between; align-items:center; gap:10px; }
+    .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); margin-bottom:16px; }
+    .grid-2 { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); margin-bottom:16px; }
+    .card { background:var(--surface); border-radius:16px; padding:18px; border:1px solid rgba(255,255,255,0.06); }
+    .card h3 { margin:0 0 12px; font-size:1.05rem; }
+    .kpi-label { font-size:0.8rem; color:var(--muted); }
+    .kpi-val { font-size:1.5rem; font-weight:700; margin-top:4px; }
+    input, select, textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:var(--bg); color:var(--text); margin-bottom:10px; font-size:0.9rem; }
+    .panel { display:none; }
+    .panel.active { display:block; }
+    table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+    th, td { padding:9px 6px; text-align:left; border-bottom:1px solid rgba(255,255,255,0.06); }
+    th { color:var(--muted); font-weight:500; }
+    .pill { padding:3px 8px; border-radius:999px; font-size:0.75rem; font-weight:600; }
+    .pill.low { background:rgba(44,229,155,0.16); color:var(--green); }
+    .pill.medium { background:rgba(255,181,71,0.16); color:var(--amber); }
+    .pill.high { background:rgba(255,92,117,0.16); color:var(--red); }
+    .chat-box { max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
+    .msg-u { align-self:flex-end; background:var(--primary); padding:9px 13px; border-radius:12px; max-width:80%; }
+    .msg-a { align-self:flex-start; background:var(--bg); padding:9px 13px; border-radius:12px; max-width:85%; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+  <aside class="nav">
+    <div class="nav-brand"><img src="/icon.svg" alt="PayPilot">PayPilot</div>
+    <div class="nav-links">
+      <button class="tab-btn active" onclick="showPanel('dashboard', this)">Dashboard</button>
+      <button class="tab-btn" onclick="showPanel('transactions', this)">Transactions</button>
+      <button class="tab-btn" onclick="showPanel('sms', this)">SMS & Review</button>
+      <button class="tab-btn" onclick="showPanel('afford', this)">Can I Afford?</button>
+      <button class="tab-btn" onclick="showPanel('ledger', this)">Friend Ledger</button>
+      <button class="tab-btn" onclick="showPanel('tools', this)">Receipts & Tools</button>
+      <button class="tab-btn" onclick="showPanel('profile', this)">Profile & Banks</button>
+      <a href="/statement.html" class="tab-btn">Statements</a>
+      <button class="btn danger" onclick="logout()">Logout</button>
+    </div>
+  </aside>
+
+  <div class="container">
+    <div class="banner" id="profileBanner">
+      <span>Your financial profile is incomplete (income, fixed expenses, or emergency fund missing). Complete it for accurate predictions & affordability checks.</span>
+      <button class="btn primary" onclick="showPanel('profile', document.querySelectorAll('.tab-btn')[5])">Complete Profile</button>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section id="panel-dashboard" class="panel active">
+      <div class="grid">
+        <div class="card"><div class="kpi-label">This Month Spending</div><div class="kpi-val" id="dSpend">₹0</div></div>
+        <div class="card"><div class="kpi-label">Monthly Budget</div><div class="kpi-val" id="dBudget">₹0</div></div>
+        <div class="card"><div class="kpi-label">Remaining Balance</div><div class="kpi-val" id="dRem">₹0</div></div>
+        <div class="card"><div class="kpi-label">Health Score</div><div class="kpi-val" id="dScore">0/100</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card"><h3>Category Breakdown</h3><canvas id="catChart" height="190"></canvas></div>
+        <div class="card"><h3>6-Month Spending Trend</h3><canvas id="trendChart" height="190"></canvas></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Overspending Prediction</h3>
+          <div id="predBox" style="color:var(--muted)">Loading...</div>
+        </div>
+        <div class="card">
+          <h3>Savings Tips & AI Insights</h3>
+          <div id="tipsBox" style="color:var(--muted)">Loading...</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Latest Transactions</h3>
+          <table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Amount</th></tr></thead><tbody id="latestTx"></tbody></table>
+        </div>
+        <div class="card">
+          <h3>PayPilot AI Assistant</h3>
+          <div class="chat-box" id="chatBox"></div>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="chatInput" placeholder='Ask "how much spent?" or say "spent 200 on lunch at Chaayos"' style="margin:0">
+            <button class="btn primary" onclick="sendChat()">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section id="panel-transactions" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Add / Edit Transaction</h3>
+          <input type="hidden" id="txEditId">
+          <input type="text" id="txMerchant" placeholder="Merchant (e.g. Swiggy)">
+          <input type="number" id="txAmount" placeholder="Amount (₹)">
+          <select id="txCategory"><option value="">Auto-Categorize</option></select>
+          <select id="txMethod"><option>UPI</option><option>Card</option><option>Cash</option><option>Bank Transfer</option></select>
+          <select id="txType"><option value="DEBIT">DEBIT (Expense)</option><option value="CREDIT">CREDIT (Income/Refund)</option></select>
+          <input type="date" id="txDate">
+          <input type="text" id="txNotes" placeholder="Notes (optional)">
+          <button class="btn primary" onclick="saveTx()">Save Transaction</button>
+        </div>
+        <div class="card">
+          <h3>Search & Filter</h3>
+          <input type="text" id="fSearch" placeholder="Search merchant..." oninput="loadTransactions()">
+          <select id="fCatFilter" onchange="loadTransactions()"><option value="">All Categories</option></select>
+          <div style="display:flex;gap:8px">
+            <input type="date" id="fStart" onchange="loadTransactions()">
+            <input type="date" id="fEnd" onchange="loadTransactions()">
+          </div>
+          <div style="overflow-x:auto">
+            <table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Type</th><th>Amount</th><th>Actions</th></tr></thead><tbody id="txList"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SMS & REVIEW -->
+    <section id="panel-sms" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>SMS Bank Message Simulator</h3>
+          <p style="font-size:0.82rem;color:var(--muted)" id="smsPolicyText"></p>
+          <input type="text" id="smsSender" placeholder="Sender ID (e.g. AX-HDFCBK-S, SBIINB)">
+          <textarea id="smsMsg" rows="4" placeholder="Rs.450.00 debited from A/c XX1234 on 30-09-26 to swiggy@ybl. UPI Ref 627384910234. Avl Bal Rs 18,400.00."></textarea>
+          <div style="display:flex;gap:8px">
+            <button class="btn primary" onclick="processSms()">Process & Save</button>
+            <button class="btn" onclick="previewSms()">Preview Parse</button>
+          </div>
+          <pre id="smsResult" style="background:var(--bg);padding:10px;border-radius:10px;font-size:0.8rem;overflow:auto;margin-top:10px"></pre>
+        </div>
+        <div class="card">
+          <h3>Pending SMS Review Queue</h3>
+          <div id="smsPendingList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CAN I AFFORD THIS? -->
+    <section id="panel-afford" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Can I Afford This?</h3>
+          <input type="text" id="affQuery" placeholder='e.g. "I want to buy a ₹40,000 phone in 3 months"'>
+          <button class="btn accent" onclick="checkAffordability()">Check Affordability</button>
+          <div id="affResult" style="margin-top:14px"></div>
+        </div>
+        <div class="card">
+          <h3>Savings Goals & Reminders</h3>
+          <div id="goalsList"></div>
+          <h4 style="margin-top:16px">Due Reminders</h4>
+          <div id="remindersList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FRIEND LEDGER -->
+    <section id="panel-ledger" class="panel">
+      <div class="grid">
+        <div class="card"><div class="kpi-label">Bank Balance</div><div class="kpi-val" id="lBank">₹0</div></div>
+        <div class="card"><div class="kpi-label">Friends' Money</div><div class="kpi-val" id="lFriends" style="color:var(--amber)">₹0</div></div>
+        <div class="card"><div class="kpi-label">My Own Money</div><div class="kpi-val" id="lMine" style="color:var(--green)">₹0</div></div>
+        <div class="card">
+          <div class="kpi-label">Reconciliation</div>
+          <div class="kpi-val" id="lDiff">₹0</div>
+          <div id="lRecBadge" style="margin-top:6px"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Add Person</h3>
+          <input type="text" id="lpName" placeholder="Friend Name (e.g. Rohan)">
+          <input type="number" id="lpOpening" placeholder="Starting Amount (₹)">
+          <input type="date" id="lpDate">
+          <button class="btn primary" onclick="addLedgerPerson()">Add Person</button>
+          <div id="lpList" style="margin-top:14px"></div>
+        </div>
+        <div class="card">
+          <h3>Ledger Rules & Bulk Tagging</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <select id="bulkOwner" style="flex:1;min-width:120px;margin:0">
+              <option value="MINE">Mine</option>
+              <option value="PERSON">Friend</option>
+              <option value="SHARED">Shared 50/50</option>
+            </select>
+            <select id="bulkPerson" style="flex:1;min-width:120px;margin:0"><option value="">Select Friend</option></select>
+            <button class="btn primary" onclick="bulkTagSelected()">Bulk Tag Selected</button>
+          </div>
+          <div id="ledgerTxList" style="overflow-x:auto"></div>
+          <p style="font-size:0.8rem;color:var(--muted);margin-top:12px">This is an estimate based on your tagging, not an official bank statement.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECEIPTS, CATEGORIES & BUDGETS -->
+    <section id="panel-tools" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Receipt Scanner</h3>
+          <textarea id="rcptText" rows="5" placeholder="Paste receipt OCR text...&#10;Chaayos Cafe&#10;Masala Chai 140&#10;Bun Maska 110&#10;GST 12.50&#10;Total 262.50"></textarea>
+          <button class="btn primary" onclick="parseReceipt()">Parse Receipt</button>
+          <div id="rcptReview" style="margin-top:12px"></div>
+        </div>
+        <div class="card">
+          <h3>Category Manager & Budgets (50/80/100% Alerts)</h3>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="newCatName" placeholder="New custom category..." style="margin:0">
+            <button class="btn primary" onclick="createCategory()">Add</button>
+          </div>
+          <div id="catList" style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0"></div>
+          <hr style="border-color:rgba(255,255,255,0.08)">
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <select id="bCat" style="margin:0"></select>
+            <input type="number" id="bLimit" placeholder="Limit (₹)" style="margin:0">
+            <button class="btn primary" onclick="saveBudget()">Set</button>
+          </div>
+          <div id="budgetList" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROFILE & BANKS -->
+    <section id="panel-profile" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Financial Profile</h3>
+          <label style="font-size:0.8rem;color:var(--muted)">Monthly Income (₹)</label>
+          <input type="number" id="pIncome">
+          <label style="font-size:0.8rem;color:var(--muted)">Fixed Expenses (Rent, EMIs) (₹)</label>
+          <input type="number" id="pFixed">
+          <label style="font-size:0.8rem;color:var(--muted)">Emergency Fund / Current Savings (₹)</label>
+          <input type="number" id="pSavings">
+          <label style="font-size:0.8rem;color:var(--muted)">Monthly Budget (₹)</label>
+          <input type="number" id="pBudget">
+          <label style="font-size:0.8rem;color:var(--muted)">Monthly Savings Goal (₹)</label>
+          <input type="number" id="pGoal">
+          <button class="btn primary" onclick="saveProfile()">Save Profile</button>
+        </div>
+        <div class="card">
+          <h3>Linked Bank Accounts</h3>
+          <input type="text" id="bkName" placeholder="Bank Name (e.g. HDFC Bank)">
+          <input type="text" id="bkMask" placeholder="Account Mask (e.g. XX1234)">
+          <input type="number" id="bkBal" placeholder="Balance (₹)">
+          <button class="btn primary" onclick="addBank()">Link Bank Account</button>
+          <div id="bankList" style="margin-top:12px"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+    const token = localStorage.getItem('paypilot_token');
+    if (!token) window.location.href = '/login.html';
+    const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    let catChartObj = null, trendChartObj = null;
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...(opts.headers || {}) }
+      });
+      if (res.status === 401) { localStorage.clear(); window.location.href = '/login.html'; }
+      return res;
+    }
+
+    function logout() { localStorage.clear(); window.location.href = '/login.html'; }
+
+    function showPanel(name, btn) {
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('panel-' + name).classList.add('active');
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      if (name === 'transactions') loadTransactions();
+      if (name === 'sms') loadPendingSms();
+      if (name === 'afford') loadGoalsAndReminders();
+      if (name === 'ledger') loadLedger();
+      if (name === 'tools') loadBudgets();
+      if (name === 'profile') { loadProfile(); loadBanks(); }
+    }
+
+    async function loadDashboard() {
+      const [dRes, pRes, tRes] = await Promise.all([api('/dashboard'), api('/prediction'), api('/savings-tips')]);
+      const d = await dRes.json(), p = await pRes.json(), tips = await tRes.json();
+      document.getElementById('profileBanner').style.display = d.profile_incomplete ? 'flex' : 'none';
+      document.getElementById('dSpend').textContent = inr(d.this_month_spending);
+      document.getElementById('dBudget').textContent = d.monthly_budget ? inr(d.monthly_budget) : 'Not set';
+      document.getElementById('dRem').textContent = d.monthly_budget ? inr(d.remaining_balance) : '—';
+      document.getElementById('dScore').textContent = d.financial_health_score + '/100';
+
+      document.getElementById('latestTx').innerHTML = (d.latest_transactions || []).map(t =>
+        `<tr><td>${t.transaction_date}</td><td>${t.merchant}</td><td>${t.category}</td><td>${t.tx_type === 'CREDIT' ? '+' : ''}${inr(t.amount)}</td></tr>`
+      ).join('') || '<tr><td colspan="4" style="color:var(--muted)">No transactions yet</td></tr>';
+
+      const riskCls = (p.risk_level || 'Low').toLowerCase();
+      document.getElementById('predBox').innerHTML = `
+        <div style="margin-bottom:8px"><span class="pill ${riskCls}">Risk: ${p.risk_level}</span></div>
+        <div>30-day daily avg: <strong>${inr(p.daily_average)}</strong></div>
+        <div>Projected month-end: <strong>${inr(p.projected_month_end)}</strong></div>
+        <div>Projected weekly: <strong>${inr(p.projected_weekly)}</strong></div>
+        <p style="font-size:0.85rem;margin-top:8px">${p.warning_message}</p>`;
+
+      document.getElementById('tipsBox').innerHTML =
+        (tips.tips || []).map(t => `<div style="margin-bottom:6px">• ${t.tip}</div>`).join('') +
+        '<hr style="border-color:rgba(255,255,255,0.08)">' +
+        (d.ai_insights || []).map(i => `<div style="font-size:0.84rem;color:var(--accent)">✦ ${i}</div>`).join('');
+
+      if (window.Chart) {
+        if (catChartObj) catChartObj.destroy();
+        catChartObj = new Chart(document.getElementById('catChart'), {
+          type: 'doughnut',
+          data: {
+            labels: d.category_distribution.map(c => c.category),
+            datasets: [{ data: d.category_distribution.map(c => c.amount), backgroundColor: ['#6C63FF','#00F2FE','#2CE59B','#FFB547','#FF5C75','#A78BFA'] }]
+          },
+          options: { plugins: { legend: { labels: { color: '#F4F5F7' } } } }
+        });
+        if (trendChartObj) trendChartObj.destroy();
+        trendChartObj = new Chart(document.getElementById('trendChart'), {
+          type: 'bar',
+          data: {
+            labels: d.six_month_trend.map(m => m.month),
+            datasets: [{ label: 'Spending (₹)', data: d.six_month_trend.map(m => m.amount), backgroundColor: '#6C63FF', borderRadius: 6 }]
+          },
+          options: { scales: { x: { ticks: { color: '#9A9CB8' } }, y: { ticks: { color: '#9A9CB8' } } }, plugins: { legend: { display: false } } }
+        });
+      }
+    }
+
+    async function loadChatHistory() {
+      const res = await api('/chat/history');
+      const rows = await res.json();
+      const box = document.getElementById('chatBox');
+      box.innerHTML = rows.map(r => `<div class="${r.role === 'user' ? 'msg-u' : 'msg-a'}">${r.message}</div>`).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById('chatInput');
+      const msg = inp.value.trim();
+      if (!msg) return;
+      inp.value = '';
+      await api('/chat', { method: 'POST', body: JSON.stringify({ message: msg }) });
+      await loadChatHistory();
+      loadDashboard();
+    }
+
+    async function loadCategories() {
+      const res = await api('/api/categories');
+      const cats = (await res.json()).categories || [];
+      ['txCategory', 'fCatFilter', 'bCat'].forEach(id => {
+        const el = document.getElementById(id);
+        const first = el.options[0]?.outerHTML || '';
+        el.innerHTML = (id === 'bCat' ? '' : first) + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      });
+      document.getElementById('catList').innerHTML = cats.map(c => `<span class="pill" style="background:var(--bg)">${c}</span>`).join('');
+    }
+
+    async function loadTransactions() {
+      const p = new URLSearchParams();
+      if (document.getElementById('fSearch').value) p.set('merchant', document.getElementById('fSearch').value);
+      if (document.getElementById('fCatFilter').value) p.set('category', document.getElementById('fCatFilter').value);
+      if (document.getElementById('fStart').value) p.set('start_date', document.getElementById('fStart').value);
+      if (document.getElementById('fEnd').value) p.set('end_date', document.getElementById('fEnd').value);
+      const res = await api('/transactions?' + p.toString());
+      const rows = await res.json();
+      document.getElementById('txList').innerHTML = rows.map(t => `
+        <tr>
+          <td>${t.transaction_date}</td><td>${t.merchant}</td><td>${t.category}</td><td>${t.tx_type}</td>
+          <td>${inr(t.amount)}</td>
+          <td><button class="btn" onclick='editTx(${JSON.stringify(t)})'>Edit</button> <button class="btn danger" onclick="delTx(${t.id})">Del</button></td>
+        </tr>`).join('');
+    }
+
+    function editTx(t) {
+      document.getElementById('txEditId').value = t.id;
+      document.getElementById('txMerchant').value = t.merchant;
+      document.getElementById('txAmount').value = t.amount;
+      document.getElementById('txCategory').value = t.category;
+      document.getElementById('txMethod').value = t.payment_method;
+      document.getElementById('txType').value = t.tx_type || 'DEBIT';
+      document.getElementById('txDate').value = t.transaction_date;
+      document.getElementById('txNotes').value = t.notes || '';
+    }
+
+    async function saveTx() {
+      const id = document.getElementById('txEditId').value;
+      const body = {
+        merchant: document.getElementById('txMerchant').value,
+        amount: parseFloat(document.getElementById('txAmount').value),
+        category: document.getElementById('txCategory').value || null,
+        payment_method: document.getElementById('txMethod').value,
+        tx_type: document.getElementById('txType').value,
+        transaction_date: document.getElementById('txDate').value || null,
+        notes: document.getElementById('txNotes').value || null
+      };
+      await api(id ? '/transactions/' + id : '/transactions', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+      document.getElementById('txEditId').value = '';
+      loadTransactions(); loadDashboard();
+    }
+
+    async function delTx(id) {
+      await api('/transactions/' + id, { method: 'DELETE' });
+      loadTransactions(); loadDashboard();
+    }
+
+    async function previewSms() {
+      const res = await api('/api/sms/parse', {
+        method: 'POST',
+        body: JSON.stringify({ sender_id: document.getElementById('smsSender').value, message: document.getElementById('smsMsg').value })
+      });
+      document.getElementById('smsResult').textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function processSms() {
+      const res = await api('/api/sms/process', {
+        method: 'POST',
+        body: JSON.stringify({ sender_id: document.getElementById('smsSender').value, message: document.getElementById('smsMsg').value })
+      });
+      document.getElementById('smsResult').textContent = JSON.stringify(await res.json(), null, 2);
+      loadPendingSms(); loadDashboard();
+    }
+
+    async function loadPendingSms() {
+      const pRes = await fetch('/api/sms/privacy-policy');
+      document.getElementById('smsPolicyText').textContent = (await pRes.json()).policy_text;
+      const res = await api('/api/sms/pending');
+      const rows = await res.json();
+      document.getElementById('smsPendingList').innerHTML = rows.map(q => `
+        <div style="background:var(--bg);padding:12px;border-radius:12px;margin-bottom:10px">
+          <div style="font-size:0.8rem;color:var(--amber)">Reason: ${q.review_reason || 'Needs confirmation'}</div>
+          <div style="font-size:0.82rem;color:var(--muted);margin:6px 0">${q.raw_message}</div>
+          <input id="qm_${q.id}" value="${q.merchant || ''}" placeholder="Merchant">
+          <input id="qa_${q.id}" type="number" value="${q.amount || ''}" placeholder="Amount">
+          <input id="qc_${q.id}" value="${q.category || 'Other'}" placeholder="Category">
+          <button class="btn primary" onclick="confirmSms(${q.id})">Confirm</button>
+          <button class="btn danger" onclick="rejectSms(${q.id})">Reject</button>
+        </div>`).join('') || '<div style="color:var(--muted)">No pending SMS items.</div>';
+    }
+
+    async function confirmSms(id) {
+      await api('/api/sms/confirm/' + id, {
+        method: 'POST',
+        body: JSON.stringify({
+          merchant: document.getElementById('qm_' + id).value,
+          amount: parseFloat(document.getElementById('qa_' + id).value),
+          category: document.getElementById('qc_' + id).value
+        })
+      });
+      loadPendingSms(); loadDashboard();
+    }
+
+    async function rejectSms(id) {
+      await api('/api/sms/reject/' + id, { method: 'POST' });
+      loadPendingSms();
+    }
+
+    async function checkAffordability() {
+      const res = await api('/api/affordability/check', {
+        method: 'POST',
+        body: JSON.stringify({ query: document.getElementById('affQuery').value })
+      });
+      const d = await res.json();
+      const color = d.verdict === 'YES_NOW' ? 'var(--green)' : (d.verdict === 'SAVE_FIRST' ? 'var(--amber)' : 'var(--red)');
+      document.getElementById('affResult').innerHTML = `
+        <div style="background:var(--bg);padding:14px;border-radius:12px;border-left:4px solid ${color}">
+          <div style="font-weight:700;color:${color}">${d.verdict} — ${d.item_name} ${d.price ? '(' + inr(d.price) + ')' : ''}</div>
+          <p>${d.explanation}</p>
+          ${d.price ? `
+            <button class="btn primary" onclick="createGoal('${d.item_name}', ${d.price}, ${d.numbers.months_needed || 1})">Create savings goal</button>
+            <button class="btn" onclick="remindLater('${d.item_name}', ${d.price})">Remind me later</button>
+          ` : ''}
+        </div>`;
+    }
+
+    async function createGoal(item, price, months) {
+      await api('/api/affordability/goals', { method: 'POST', body: JSON.stringify({ item_name: item, target_amount: price, target_months: months || 1 }) });
+      loadGoalsAndReminders();
+    }
+
+    async function remindLater(item, price) {
+      await api('/api/affordability/remind', { method: 'POST', body: JSON.stringify({ item_name: item, price: price, days_from_now: 7 }) });
+      alert('Reminder scheduled for 7 days from now.');
+      loadGoalsAndReminders();
+    }
+
+    async function loadGoalsAndReminders() {
+      const [gRes, rRes] = await Promise.all([api('/api/affordability/goals'), api('/api/affordability/reminders/due')]);
+      const goals = await gRes.json(), rems = await rRes.json();
+      document.getElementById('goalsList').innerHTML = goals.map(g =>
+        `<div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:8px"><strong>${g.item_name}</strong> — Target: ${inr(g.target_amount)} (${g.target_months} mo) [${g.status}]</div>`
+      ).join('') || '<div style="color:var(--muted)">No savings goals yet.</div>';
+      document.getElementById('remindersList').innerHTML = rems.map(r =>
+        `<div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:8px">${r.item_name} (${inr(r.price)})</div>`
+      ).join('') || '<div style="color:var(--muted)">No due reminders.</div>';
+    }
+
+    async function parseReceipt() {
+      const res = await api('/api/receipts/parse', { method: 'POST', body: JSON.stringify({ ocr_text: document.getElementById('rcptText').value }) });
+      const r = await res.json();
+      document.getElementById('rcptReview').innerHTML = `
+        <div style="background:var(--bg);padding:12px;border-radius:12px">
+          <input id="rShop" value="${r.shop_name}">
+          <input id="rTotal" type="number" value="${r.total_amount}">
+          <input id="rTax" type="number" value="${r.tax_amount}">
+          <input id="rCat" value="${r.suggested_category}">
+          <div style="font-size:0.82rem;color:var(--muted);margin-bottom:8px">Items detected: ${(r.items || []).length}</div>
+          <button class="btn primary" onclick='saveReceipt(${JSON.stringify(r)})'>Approve & Save Expense</button>
+        </div>`;
+    }
+
+    async function saveReceipt(r) {
+      await api('/api/receipts/save', {
+        method: 'POST',
+        body: JSON.stringify({
+          shop_name: document.getElementById('rShop').value,
+          total_amount: parseFloat(document.getElementById('rTotal').value),
+          tax_amount: parseFloat(document.getElementById('rTax').value || 0),
+          bill_date: r.bill_date,
+          items: r.items || [],
+          category: document.getElementById('rCat').value
+        })
+      });
+      document.getElementById('rcptReview').innerHTML = '<div style="color:var(--green)">Receipt saved as transaction!</div>';
+      loadDashboard();
+    }
+
+    async function createCategory() {
+      const name = document.getElementById('newCatName').value.trim();
+      if (!name) return;
+      const res = await api('/api/categories', { method: 'POST', body: JSON.stringify({ name }) });
+      if (!res.ok) alert((await res.json()).detail);
+      document.getElementById('newCatName').value = '';
+      loadCategories();
+    }
+
+    async function saveBudget() {
+      await api('/budgets', {
+        method: 'POST',
+        body: JSON.stringify({ category: document.getElementById('bCat').value, limit_amount: parseFloat(document.getElementById('bLimit').value) })
+      });
+      loadBudgets();
+    }
+
+    async function loadBudgets() {
+      const res = await api('/budgets');
+      const rows = await res.json();
+      document.getElementById('budgetList').innerHTML = rows.map(b =>
+        `<div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:8px">
+          <strong>${b.category}</strong>: ${inr(b.spent_amount)} / ${inr(b.limit_amount)} (${b.percent_used}%)
+          ${b.alert_level ? `<span class="pill high" style="margin-left:8px">${b.alert_level}</span>` : ''}
+        </div>`
+      ).join('') || '<div style="color:var(--muted)">No budgets set for this month.</div>';
+    }
+
+    async function loadProfile() {
+      const res = await api('/api/profile/finance');
+      const p = await res.json();
+      document.getElementById('pIncome').value = p.monthly_income ?? '';
+      document.getElementById('pFixed').value = p.fixed_expenses ?? '';
+      document.getElementById('pSavings').value = p.emergency_fund ?? '';
+      document.getElementById('pBudget').value = p.monthly_budget ?? '';
+      document.getElementById('pGoal').value = p.savings_goal ?? '';
+    }
+
+    async function saveProfile() {
+      const val = (id) => { const v = document.getElementById(id).value; return v === '' ? null : parseFloat(v); };
+      await api('/api/profile/finance', {
+        method: 'PUT',
+        body: JSON.stringify({
+          monthly_income: val('pIncome'), fixed_expenses: val('pFixed'),
+          emergency_fund: val('pSavings'), monthly_budget: val('pBudget'), savings_goal: val('pGoal')
+        })
+      });
+      loadDashboard();
+      alert('Financial profile updated.');
+    }
+
+    async function loadBanks() {
+      const res = await api('/bank-accounts');
+      const rows = await res.json();
+      document.getElementById('bankList').innerHTML = rows.map(b =>
+        `<div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+          <div><strong>${b.bank_name}</strong> (${b.account_number_mask}) — ${inr(b.balance)}</div>
+          <button class="btn primary" onclick="syncBank(${b.id})">Sync</button>
+        </div>`).join('');
+    }
+
+    async function addBank() {
+      await api('/bank-accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          bank_name: document.getElementById('bkName').value,
+          account_number_mask: document.getElementById('bkMask').value,
+          balance: parseFloat(document.getElementById('bkBal').value || 0)
+        })
+      });
+      loadBanks();
+    }
+
+    async function syncBank(id) {
+      const res = await api('/bank-accounts/' + id + '/sync', { method: 'POST' });
+      const d = await res.json();
+      alert(`Imported ${d.imported} transaction(s), skipped ${d.duplicates_skipped} duplicate(s).`);
+      loadDashboard();
+    }
+
+    async function loadLedger() {
+      const [sumRes, txRes] = await Promise.all([api('/api/ledger/summary'), api('/transactions')]);
+      const s = await sumRes.json(), txs = await txRes.json();
+      document.getElementById('lBank').textContent = inr(s.bank_balance);
+      document.getElementById('lFriends').textContent = inr(s.total_people_balance);
+      document.getElementById('lMine').textContent = inr(s.user_own_money);
+      document.getElementById('lDiff').textContent = inr(s.difference);
+      const badge = document.getElementById('lRecBadge');
+      badge.innerHTML = s.reconciled
+        ? '<span class="pill low">Reconciled ✓</span>'
+        : `<span class="pill high">Unassigned: ${s.unassigned_count}</span>`;
+
+      const sel = document.getElementById('bulkPerson');
+      sel.innerHTML = '<option value="">Select Friend</option>' + (s.people || []).map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+
+      document.getElementById('lpList').innerHTML = (s.people || []).map(p => `
+        <div style="background:var(--bg);padding:10px;border-radius:10px;margin-bottom:8px">
+          <div style="display:flex;justify-content:space-between"><strong>${p.name}</strong><span>${inr(p.balance)}</span></div>
+          <div style="font-size:0.78rem;color:var(--muted)">Opening: ${inr(p.opening_balance)} | +${inr(p.total_credits)} / -${inr(p.total_debits)}</div>
+          ${p.overdraft_warning ? `<div style="color:var(--red);font-size:0.78rem;margin-top:4px">⚠ ${p.overdraft_warning}</div>` : ''}
+        </div>`).join('') || '<div style="color:var(--muted)">No friends added yet.</div>';
+
+      const people = s.people || [];
+      const personMap = Object.fromEntries(people.map(p => [p.id, p.name]));
+      const firstPersonId = people.length ? people[0].id : null;
+
+      const ownerLabel = (t) => {
+        if (!t.owner_type) return 'Unassigned';
+        if (t.owner_type === 'MINE') return 'Mine';
+        if (t.owner_type === 'SHARED') return 'Shared';
+        return personMap[t.ledger_person_id] || 'Friend';
+      };
+
+      const rowOptions = (t) => {
+        const curVal = !t.owner_type
+          ? ''
+          : (t.owner_type === 'MINE' ? 'MINE|' : `${t.owner_type}|${t.ledger_person_id || ''}`);
+        const opts = [`<option value="" ${curVal === '' ? 'selected' : ''} disabled>Select owner...</option>`];
+        opts.push(`<option value="MINE|" ${curVal === 'MINE|' ? 'selected' : ''}>Mine</option>`);
+        people.forEach(p => {
+          opts.push(`<option value="PERSON|${p.id}" ${curVal === 'PERSON|' + p.id ? 'selected' : ''}>${p.name}</option>`);
+        });
+        people.forEach(p => {
+          const lbl = people.length > 1 ? `Shared 50/50 (${p.name})` : 'Shared 50/50';
+          opts.push(`<option value="SHARED|${p.id}" ${curVal === 'SHARED|' + p.id ? 'selected' : ''}>${lbl}</option>`);
+        });
+        return opts.join('');
+      };
+
+      document.getElementById('ledgerTxList').innerHTML = `
+        <table><thead><tr><th></th><th>Date</th><th>Merchant</th><th>Amount</th><th>Owner</th><th>Tag / Rule</th></tr></thead>
+        <tbody>${txs.slice(0, 25).map(t => {
+          const isCredit = (t.tx_type || 'DEBIT').toUpperCase() === 'CREDIT';
+          const amtColor = isCredit ? 'var(--green)' : 'var(--red)';
+          const amtSign = isCredit ? '+' : '-';
+          const amtTitle = isCredit ? 'Received' : 'Sent';
+          const rulePersonId = t.ledger_person_id || firstPersonId;
+          return `
+          <tr>
+            <td><input type="checkbox" class="lchk" value="${t.id}" style="width:auto;margin:0"></td>
+            <td>${t.transaction_date}</td>
+            <td>${t.merchant}</td>
+            <td style="font-weight:600;color:${amtColor};white-space:nowrap" title="${amtTitle}">${amtSign}${inr(t.amount)} <span style="font-size:0.72rem;opacity:0.85">(${amtTitle})</span></td>
+            <td><span class="pill ${t.owner_type ? 'low' : 'medium'}">${ownerLabel(t)}</span></td>
+            <td style="display:flex;gap:6px;align-items:center">
+              <select style="min-width:130px;margin:0;padding:6px 8px" onchange="onRowOwnerChange(${t.id}, this.value)">${rowOptions(t)}</select>
+              ${rulePersonId ? `<button class="btn primary" style="padding:7px 10px" onclick="createRuleFromTx('${t.merchant.replace(/'/g, '')}', ${rulePersonId})">Rule</button>` : ''}
+            </td>
+          </tr>`;
+        }).join('')}</tbody></table>`;
+    }
+
+    function onRowOwnerChange(txId, val) {
+      if (!val) return;
+      const [ownerType, pidStr] = val.split('|');
+      const personId = pidStr ? parseInt(pidStr) : null;
+      retagTx(txId, ownerType, personId);
+    }
+
+    async function addLedgerPerson() {
+      await api('/api/ledger/people', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: document.getElementById('lpName').value,
+          opening_balance: parseFloat(document.getElementById('lpOpening').value || 0),
+          opening_date: document.getElementById('lpDate').value || null
+        })
+      });
+      document.getElementById('lpName').value = '';
+      document.getElementById('lpOpening').value = '';
+      loadLedger();
+    }
+
+    async function retagTx(id, ownerType, personId) {
+      const res = await api('/api/transactions/' + id + '/owner', {
+        method: 'PUT',
+        body: JSON.stringify({ owner_type: ownerType, ledger_person_id: personId, split_percent: 50 })
+      });
+      const d = await res.json();
+      if (d.warning) alert(d.warning);
+      loadLedger(); loadDashboard();
+    }
+
+    async function bulkTagSelected() {
+      const ids = Array.from(document.querySelectorAll('.lchk:checked')).map(c => parseInt(c.value));
+      if (!ids.length) return alert('Select at least one transaction.');
+      const ownerType = document.getElementById('bulkOwner').value;
+      const personId = document.getElementById('bulkPerson').value ? parseInt(document.getElementById('bulkPerson').value) : null;
+      await api('/api/ledger/bulk-tag', {
+        method: 'POST',
+        body: JSON.stringify({ transaction_ids: ids, owner_type: ownerType, ledger_person_id: personId, split_percent: 50 })
+      });
+      loadLedger(); loadDashboard();
+    }
+
+    async function createRuleFromTx(merchant, personId) {
+      await api('/api/ledger/rules', {
+        method: 'POST',
+        body: JSON.stringify({ ledger_person_id: personId, match_type: 'MERCHANT', match_value: merchant, owner_type: 'PERSON', apply_to_existing: true })
+      });
+      alert('Ledger rule created and applied to existing matching transactions.');
+      loadLedger(); loadDashboard();
+    }
+
+    loadDashboard(); loadCategories(); loadChatHistory();
+  </script>
+  </div>
+</body>
+</html>
+
