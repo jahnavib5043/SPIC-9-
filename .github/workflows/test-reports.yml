@@ -1,10 +1,6 @@
 name: Generate & Download All 5 Test Case Excel Reports
 
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:

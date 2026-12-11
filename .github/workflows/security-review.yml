@@ -1,10 +1,6 @@
 name: Automated Security Review (SAST, DAST & Dependencies)
 
 on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:

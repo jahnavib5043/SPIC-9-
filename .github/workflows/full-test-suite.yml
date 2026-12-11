@@ -16,10 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -29,7 +29,7 @@ jobs:
           python scripts/generate_all_5_excel_reports.py
 
       - name: Upload Selenium Excel Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: selenium-web-e2e-report
           path: test-reports-excel/2_Selenium_Web_E2E_Test_Cases.xlsx
@@ -40,10 +40,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -53,7 +53,7 @@ jobs:
           python scripts/generate_all_5_excel_reports.py
 
       - name: Upload Appium Excel Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: appium-mobile-e2e-report
           path: test-reports-excel/3_Appium_Mobile_E2E_Test_Cases.xlsx
@@ -64,10 +64,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -79,7 +79,7 @@ jobs:
           python scripts/generate_all_5_excel_reports.py
 
       - name: Upload Security Reports Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: security-assessment-reports
           path: |
@@ -92,10 +92,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -104,7 +104,7 @@ jobs:
           python scripts/generate_all_5_excel_reports.py
 
       - name: Upload Load Test Excel Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: load-performance-report
           path: |
@@ -118,10 +118,10 @@ jobs:
     needs: [selenium-tests, appium-tests, security-assessment, load-tests]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -150,8 +150,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Backend Unit Test Excel Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: backend-unit-test-report
           path: test-reports-excel/1_Backend_API_Unit_Test_Cases.xlsx
           retention-days: 90
+
