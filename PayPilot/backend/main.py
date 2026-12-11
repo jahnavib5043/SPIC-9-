@@ -76,6 +76,7 @@ from modules.friend_ledger import (
     set_transaction_owner,
 )
 from modules.receipt_scanner import parse_receipt_text, save_approved_receipt
+from ml.predictor import get_model_info
 from modules.sms_reader import (
     PRIVACY_POLICY_TEXT,
     confirm_sms_item,
@@ -385,7 +386,7 @@ def create_transaction(
             amount=payload.amount,
             tx_type=payload.tx_type,
         )
-    owner_type = payload.owner_type
+    owner_type: str | None = payload.owner_type
     ledger_person_id = payload.ledger_person_id
     split_percent = payload.split_percent
     if ledger_person_id is not None:
@@ -682,6 +683,7 @@ def export_statement(
     pdf_buf = io.BytesIO()
     doc = SimpleDocTemplate(pdf_buf, pagesize=A4)
     styles = getSampleStyleSheet()
+    # pyrefly: ignore[bad-assignment]
     story: list[Flowable] = [
         Paragraph("PayPilot Financial Statement", styles["Title"]),
         Paragraph(
@@ -997,6 +999,11 @@ def sms_privacy_policy():
     }
 
 
+@app.get("/api/sms/model-info")
+def sms_model_info():
+    return get_model_info()
+
+
 @app.post("/api/sms/parse")
 def sms_parse_preview(
     payload: SmsMessageIn,
@@ -1071,6 +1078,7 @@ def sms_pending(
             "reference_id": r.reference_id,
             "account_mask": r.account_mask,
             "status": r.status,
+            "extraction_source": r.extraction_source,
             "transaction_date": r.transaction_date.isoformat()
             if r.transaction_date
             else None,

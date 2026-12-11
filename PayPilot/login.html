@@ -9,38 +9,68 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #1E1E2F;
-      --surface: #27293D;
-      --primary: #6C63FF;
-      --accent: #00F2FE;
-      --text: #F4F5F7;
-      --muted: #9A9CB8;
-      --danger: #FF5C75;
+      --bg: #0F1021;
+      --surface: rgba(26, 28, 52, 0.82);
+      --primary: #7C5CFF;
+      --accent: #00F5D4;
+      --pink: #FF5D8F;
+      --text: #F8FAFC;
+      --muted: #A6ACCD;
+      --danger: #FF5D8F;
     }
     * { box-sizing: border-box; font-family: 'Outfit', sans-serif; }
     body {
-      margin: 0; min-height: 100vh; background: radial-gradient(circle at top right, rgba(108,99,255,0.22), transparent 45%), var(--bg);
+      margin: 0; min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(124,92,255,0.32), transparent 40%),
+        radial-gradient(circle at 88% 15%, rgba(0,245,212,0.22), transparent 38%),
+        radial-gradient(circle at 75% 88%, rgba(255,93,143,0.20), transparent 42%),
+        var(--bg);
       color: var(--text); display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .card {
-      width: 100%; max-width: 420px; background: var(--surface); border-radius: 20px;
-      padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.06);
+      width: 100%; max-width: 420px; background: var(--surface); backdrop-filter: blur(16px);
+      border-radius: 24px; padding: 30px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08);
     }
-    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-    .brand img { width: 40px; height: 40px; }
-    .brand h1 { margin: 0; font-size: 1.5rem; font-weight: 700; }
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 20px; background: var(--bg); padding: 4px; border-radius: 12px; }
-    .tab { padding: 10px; border: none; background: transparent; color: var(--muted); font-weight: 600; border-radius: 9px; cursor: pointer; }
-    .tab.active { background: var(--primary); color: #fff; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+    .brand img { width: 44px; height: 44px; filter: drop-shadow(0 6px 14px rgba(124,92,255,0.45)); }
+    .brand h1 {
+      margin: 0; font-size: 1.65rem; font-weight: 700;
+      background: linear-gradient(135deg, #FFFFFF 20%, var(--accent) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px;
+      background: rgba(15,16,33,0.75); padding: 5px; border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .tab {
+      padding: 10px; border: none; background: transparent; color: var(--muted);
+      font-weight: 600; border-radius: 10px; cursor: pointer; transition: all 0.2s ease;
+    }
+    .tab.active {
+      background: linear-gradient(135deg, var(--primary), #00D2FF);
+      color: #fff; box-shadow: 0 6px 18px rgba(124,92,255,0.35);
+    }
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
     input {
-      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
-      background: var(--bg); color: var(--text); margin-bottom: 14px; font-size: 0.95rem;
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.1); background: rgba(15,16,33,0.7);
+      color: var(--text); margin-bottom: 14px; font-size: 0.95rem; outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,245,212,0.18);
     }
     button.submit {
-      width: 100%; padding: 13px; border: none; border-radius: 12px; font-weight: 600; font-size: 1rem;
-      background: linear-gradient(135deg, var(--primary), #544CE8); color: #fff; cursor: pointer;
+      width: 100%; padding: 13px; border: none; border-radius: 14px; font-weight: 600; font-size: 1rem;
+      background: linear-gradient(135deg, var(--primary), var(--pink));
+      color: #fff; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 10px 24px rgba(124,92,255,0.35);
     }
+    button.submit:hover { transform: translateY(-1px); box-shadow: 0 14px 28px rgba(255,93,143,0.35); }
     .msg { margin-top: 12px; font-size: 0.9rem; color: var(--danger); min-height: 20px; }
   </style>
 </head>

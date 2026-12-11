@@ -47,6 +47,17 @@ class _SmsReviewScreenState extends State<SmsReviewScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (item.extractionSource == 'ML_MODEL') ...[
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Chip(
+                      label: Text('Read by on-device model', style: TextStyle(fontSize: 11, color: Color(0xFF00F2FE))),
+                      backgroundColor: Color(0xFF1E1E2F),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 Text(item.reviewReason ?? 'Please confirm details', style: const TextStyle(color: Colors.amber, fontSize: 13)),
                 const SizedBox(height: 6),
                 Text(item.rawMessage, style: const TextStyle(color: Colors.white70, fontSize: 13)),
@@ -105,7 +116,21 @@ class _SmsReviewScreenState extends State<SmsReviewScreen> {
                         child: ListTile(
                           onTap: () => _openReviewSheet(item),
                           title: Text('${item.merchant} • ${item.amount != null ? formatInr(item.amount!) : "Amount?"}'),
-                          subtitle: Text(item.reviewReason ?? 'Tap to confirm or reject', style: const TextStyle(color: Colors.amber)),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (item.extractionSource == 'ML_MODEL')
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4, bottom: 2),
+                                  child: Text(
+                                    'Read by on-device model',
+                                    style: TextStyle(color: Color(0xFF00F2FE), fontSize: 11, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              Text(item.reviewReason ?? 'Tap to confirm or reject', style: const TextStyle(color: Colors.amber)),
+                            ],
+                          ),
                           trailing: const Icon(Icons.chevron_right_rounded),
                         ),
                       );

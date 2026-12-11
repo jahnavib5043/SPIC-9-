@@ -56,6 +56,7 @@ class SmsQueueItem {
   final String merchant;
   final String category;
   final String? reviewReason;
+  final String? extractionSource;
 
   SmsQueueItem({
     required this.id,
@@ -66,6 +67,7 @@ class SmsQueueItem {
     required this.merchant,
     required this.category,
     this.reviewReason,
+    this.extractionSource,
   });
 
   factory SmsQueueItem.fromJson(Map<String, dynamic> j) => SmsQueueItem(
@@ -77,6 +79,7 @@ class SmsQueueItem {
         merchant: j['merchant'] ?? 'Unknown',
         category: j['category'] ?? 'Other',
         reviewReason: j['review_reason'],
+        extractionSource: j['extraction_source'],
       );
 }
 

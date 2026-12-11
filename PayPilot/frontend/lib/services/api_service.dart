@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 
 class ApiService extends ChangeNotifier {
-  static const String baseUrl = 'http://10.0.2.2:8000';
+  static const String baseUrl = 'http://192.168.56.1';
 
   String? _token;
   String? _userName;
@@ -106,6 +106,28 @@ class ApiService extends ChangeNotifier {
         'payment_method': paymentMethod,
         'tx_type': txType,
       }),
+    );
+  }
+
+  Future<void> updateTransaction({
+    required int id,
+    required double amount,
+    required String merchant,
+    String? category,
+    String? paymentMethod,
+    String? txType,
+  }) async {
+    final body = <String, dynamic>{
+      'amount': amount,
+      'merchant': merchant,
+    };
+    if (category != null) body['category'] = category;
+    if (paymentMethod != null) body['payment_method'] = paymentMethod;
+    if (txType != null) body['tx_type'] = txType;
+    await http.put(
+      Uri.parse('$baseUrl/transactions/$id'),
+      headers: _headers,
+      body: jsonEncode(body),
     );
   }
 

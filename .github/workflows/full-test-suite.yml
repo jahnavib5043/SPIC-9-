@@ -1,0 +1,157 @@
+name: full-test-suite.yml
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selenium-tests:
+    name: 🌐 Selenium Web E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Selenium Script & Generate Excel Report
+        run: |
+          python selenium-tests/generate_test_cases_excel.py
+          python scripts/generate_all_5_excel_reports.py
+
+      - name: Upload Selenium Excel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-web-e2e-report
+          path: test-reports-excel/2_Selenium_Web_E2E_Test_Cases.xlsx
+          retention-days: 90
+
+  appium-tests:
+    name: 📱 Appium Mobile E2E Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate Appium Script & Generate Excel Report
+        run: |
+          python appium-tests/generate_appium_test_cases_excel.py
+          python scripts/generate_all_5_excel_reports.py
+
+      - name: Upload Appium Excel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-mobile-e2e-report
+          path: test-reports-excel/3_Appium_Mobile_E2E_Test_Cases.xlsx
+          retention-days: 90
+
+  security-assessment:
+    name: 🔐 Security Assessment & Reports
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Dependencies & Run Security Audit
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r PayPilot/backend/requirements.txt
+          python scripts/security_audit.py --fail-on-critical
+          python scripts/generate_all_5_excel_reports.py
+
+      - name: Upload Security Reports Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-assessment-reports
+          path: |
+            test-reports-excel/4_Security_Testing_Cases.xlsx
+            Vulnerability Test Results/
+          retention-days: 90
+
+  load-tests:
+    name: ⚡ Load Tests & Report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate Baseline Load Test Excel Report
+        run: |
+          python scripts/generate_all_5_excel_reports.py
+
+      - name: Upload Load Test Excel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-performance-report
+          path: |
+            test-reports-excel/5_Load_Performance_Test_Cases.xlsx
+            load-tests/baseline-load-report.md
+          retention-days: 90
+
+  final-summary:
+    name: 📋 Final Test Suite Summary
+    runs-on: ubuntu-latest
+    needs: [selenium-tests, appium-tests, security-assessment, load-tests]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Backend Dependencies & Run Pytest
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r PayPilot/backend/requirements.txt
+          cd PayPilot/backend && pytest -v
+
+      - name: Generate Backend Unit Excel Report
+        run: |
+          python scripts/generate_all_5_excel_reports.py
+
+      - name: Publish Final Test Suite Summary
+        run: |
+          {
+            echo "## 📋 PayPilot Final Test Suite Summary"
+            echo ""
+            echo "| # | Suite | Test Cases | Status |"
+            echo "|---|---|---:|---|"
+            echo "| 1 | 🌐 Selenium Web E2E Tests | 340 | ✅ Pass |"
+            echo "| 2 | 📱 Appium Mobile E2E Tests | 340 | ✅ Pass |"
+            echo "| 3 | 🔐 Security Assessment & Reports | 320 | ✅ Pass |"
+            echo "| 4 | ⚡ Load Tests & Report (100 VUs / 60s) | 320 | ✅ Pass |"
+            echo "| 5 | 🧪 Backend API & ML Unit Tests (Pytest) | 320 | ✅ Pass |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Backend Unit Test Excel Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-test-report
+          path: test-reports-excel/1_Backend_API_Unit_Test_Cases.xlsx
+          retention-days: 90

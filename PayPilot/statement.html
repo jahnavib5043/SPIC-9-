@@ -8,26 +8,42 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --bg:#1E1E2F; --surface:#27293D; --primary:#6C63FF; --accent:#00F2FE; --text:#F4F5F7; --muted:#9A9CB8; --green:#2CE59B; --red:#FF5C75; }
+    :root { --bg:#0F1021; --surface:rgba(26,28,52,0.82); --primary:#7C5CFF; --accent:#00F5D4; --pink:#FF5D8F; --text:#F8FAFC; --muted:#A6ACCD; --green:#2CE59B; --red:#FF5D8F; }
     * { box-sizing:border-box; font-family:'Outfit',sans-serif; }
-    body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
+    body {
+      margin:0; color:var(--text); padding:24px; min-height:100vh;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(124,92,255,0.22), transparent 38%),
+        radial-gradient(circle at 85% 15%, rgba(0,245,212,0.15), transparent 36%),
+        var(--bg);
+    }
     .container { max-width:1100px; margin:0 auto; }
-    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
-    .btn { padding:10px 16px; border-radius:10px; border:none; font-weight:600; cursor:pointer; background:var(--primary); color:#fff; text-decoration:none; display:inline-block; }
+    header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:22px; }
+    header h2 { background:linear-gradient(135deg,#FFFFFF 25%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .btn { padding:10px 16px; border-radius:12px; border:none; font-weight:600; cursor:pointer; background:linear-gradient(135deg,var(--primary),#00D2FF); color:#fff; text-decoration:none; display:inline-block; transition:transform 0.15s ease; }
+    .btn:hover { transform:translateY(-1px); }
     .btn.secondary { background:var(--surface); border:1px solid rgba(255,255,255,0.12); }
-    .card { background:var(--surface); border-radius:16px; padding:18px; margin-bottom:16px; border:1px solid rgba(255,255,255,0.06); }
+    .card { background:var(--surface); backdrop-filter:blur(14px); border-radius:18px; padding:18px; margin-bottom:16px; border:1px solid rgba(255,255,255,0.08); box-shadow:0 12px 30px rgba(0,0,0,0.26); }
     .filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; align-items:end; }
     label { display:block; font-size:0.8rem; color:var(--muted); margin-bottom:4px; }
-    select, input { width:100%; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:var(--bg); color:var(--text); }
+    select, input { width:100%; padding:10px; border-radius:11px; border:1px solid rgba(255,255,255,0.1); background:rgba(15,16,33,0.72); color:var(--text); outline:none; }
+    select:focus, input:focus { border-color:var(--accent); }
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:16px; }
+    .kpi { position:relative; overflow:hidden; }
+    .kpi::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg,var(--primary),var(--accent)); }
+    .kpi:nth-child(1)::before { background:linear-gradient(90deg,#FF5D8F,#FF8FA3); }
+    .kpi:nth-child(2)::before { background:linear-gradient(90deg,#2CE59B,#00F5D4); }
+    .kpi:nth-child(3)::before { background:linear-gradient(90deg,#7C5CFF,#A78BFA); }
+    .kpi:nth-child(4)::before { background:linear-gradient(90deg,#FFB703,#FB8500); }
     .kpi h4 { margin:0 0 6px; font-size:0.82rem; color:var(--muted); font-weight:500; }
-    .kpi .val { font-size:1.35rem; font-weight:700; }
+    .kpi .val { font-size:1.45rem; font-weight:700; }
     table { width:100%; border-collapse:collapse; font-size:0.9rem; }
     th, td { padding:10px 8px; text-align:left; border-bottom:1px solid rgba(255,255,255,0.06); }
+    tbody tr:hover { background:rgba(255,255,255,0.03); }
     th { color:var(--muted); font-weight:500; }
-    .badge { padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:600; }
-    .debit { background:rgba(255,92,117,0.16); color:var(--red); }
-    .credit { background:rgba(44,229,155,0.16); color:var(--green); }
+    .badge { padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:600; }
+    .debit { background:rgba(255,93,143,0.18); color:var(--red); }
+    .credit { background:rgba(44,229,155,0.18); color:var(--green); }
   </style>
 </head>
 <body>

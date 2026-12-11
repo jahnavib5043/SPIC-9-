@@ -211,6 +211,7 @@ class SmsTransactionQueue(Base):
     )
     transaction_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    extraction_source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )

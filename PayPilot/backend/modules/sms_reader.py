@@ -4,6 +4,7 @@ from datetime import date, datetime
 from sqlalchemy.orm import Session
 
 from models import SmsTransactionQueue, Transaction
+from ml.predictor import predict_sms_fields
 from modules.ai_client import ai_client
 from modules.auto_categorizer import (
     categorize_merchant,
@@ -340,17 +341,50 @@ def parse_sms_message(
         confidence += 0.10
 
     used_ai = False
+    used_ml = False
+    extraction_source = "REGEX"
     reasons: list[str] = []
 
     if amount is None or confidence < 0.8 or not has_merchant or tx_type is None:
-        # AI fallback on redacted text (references stripped)
-        ai_text = redact_sensitive_text(message, strip_reference=True)
-        if ai_client.is_configured():
+        # 1) On-device ML fallback on redacted text
+        ml_text = redact_sensitive_text(message, strip_reference=True)
+        ml_res = predict_sms_fields(ml_text)
+        ml_usable = False
+        if ml_res:
+            ml_amt = ml_res.get("amount")
+            if ml_amt is not None and _amount_in_original(ml_amt, message):
+                if amount is None:
+                    amount = float(ml_amt)
+                    ml_usable = True
+            if tx_type is None and ml_res.get("tx_type"):
+                tx_type = ml_res["tx_type"]
+                ml_usable = True
+            if (not has_merchant or merchant in {"Unknown", "UPI Transfer"}) and ml_res.get("merchant"):
+                cand_m = str(ml_res["merchant"]).strip()[:180]
+                if cand_m.lower() not in {"unknown", ""}:
+                    merchant = cand_m
+                    has_merchant = True
+                    ml_usable = True
+            if not account_mask and ml_res.get("account_mask"):
+                account_mask = ml_res["account_mask"]
+                ml_usable = True
+            if not reference_id and ml_res.get("reference_id"):
+                reference_id = ml_res["reference_id"]
+                ml_usable = True
+
+            if ml_usable:
+                used_ml = True
+                extraction_source = "ML_MODEL"
+                confidence = min(0.78, float(ml_res.get("confidence", 0.72)))
+
+        # 2) External AI fallback ONLY if ML was unusable (missing model or incomplete core fields)
+        ml_complete = used_ml and amount is not None and has_merchant
+        if not ml_complete and ai_client.is_configured():
             ai_res = ai_client.call_json(
                 "Extract transaction details from an Indian bank SMS. "
                 'Return ONLY JSON: {"is_transaction": bool, "amount": number|null, '
                 '"type": "DEBIT"|"CREDIT", "merchant": string, "date": "YYYY-MM-DD"|null, "confidence": number}.',
-                ai_text,
+                ml_text,
                 max_tokens=160,
             )
             if (
@@ -372,10 +406,13 @@ def parse_sms_message(
                             has_merchant = merchant.lower() not in {"unknown", ""}
                         confidence = min(0.85, float(ai_res.get("confidence", 0.75)))
                         used_ai = True
+                        extraction_source = "EXTERNAL_AI"
                 except (ValueError, TypeError):
                     pass
-        else:
-            # Offline heuristic fallback also asks for confirmation
+
+        # 3) Offline heuristic fallback
+        if not used_ml and not used_ai:
+            extraction_source = "HEURISTIC"
             if amount is None:
                 reasons.append("couldn't extract transaction amount")
 
@@ -384,13 +421,16 @@ def parse_sms_message(
     if tx_type is None:
         tx_type = "DEBIT"
         reasons.append("unclear whether debit or credit")
-    if used_ai:
+    if used_ml:
+        reasons.append("Read by on-device model — please confirm")
+    elif used_ai:
         reasons.append("parsed with AI fallback — please confirm")
     if confidence < 0.8 and not reasons:
         reasons.append("low extraction confidence")
 
     needs_confirmation = (
-        used_ai
+        used_ml
+        or used_ai
         or confidence < 0.8
         or not has_merchant
         or merchant in {"Unknown", "UPI Transfer"}
@@ -418,6 +458,8 @@ def parse_sms_message(
         "needs_confirmation": needs_confirmation,
         "review_reason": "; ".join(reasons) if reasons else None,
         "used_ai": used_ai,
+        "used_ml": used_ml,
+        "extraction_source": extraction_source,
     }
 
 
@@ -578,6 +620,7 @@ def process_and_store_sms(
             needs_confirmation=False,
             transaction_date=parsed["transaction_date"],
             review_reason=None,
+            extraction_source=parsed.get("extraction_source"),
         )
         db.add(q)
         db.commit()
@@ -599,6 +642,7 @@ def process_and_store_sms(
         needs_confirmation=True,
         transaction_date=parsed["transaction_date"],
         review_reason=parsed["review_reason"],
+        extraction_source=parsed.get("extraction_source"),
     )
     db.add(q)
     db.commit()
