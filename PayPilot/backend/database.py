@@ -4,7 +4,7 @@ from collections.abc import Generator
 from sqlalchemy import ColumnDefault, create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker, with_loader_criteria
 
 from config import get_settings
 
@@ -60,6 +60,47 @@ def _create_engine_with_fallback() -> tuple[Engine, bool]:
 
 engine, IS_SQLITE = _create_engine_with_fallback()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _filter_soft_deleted(execute_state):
+    """Exclude soft-deleted rows globally unless execution_options(include_deleted=True) is passed."""
+    if (
+        execute_state.is_select
+        and not execute_state.is_column_load
+        and not execute_state.is_relationship_load
+        and not execute_state.execution_options.get("include_deleted", False)
+    ):
+        from models import (
+            AffordabilityGoal,
+            AffordabilityReminder,
+            BankAccount,
+            Budget,
+            LedgerPerson,
+            LedgerRule,
+            MerchantCategoryRule,
+            Receipt,
+            SmsTransactionQueue,
+            Transaction,
+            UserCategory,
+        )
+
+        for cls in (
+            Transaction,
+            Budget,
+            LedgerPerson,
+            LedgerRule,
+            UserCategory,
+            MerchantCategoryRule,
+            AffordabilityGoal,
+            AffordabilityReminder,
+            SmsTransactionQueue,
+            Receipt,
+            BankAccount,
+        ):
+            execute_state.statement = execute_state.statement.options(
+                with_loader_criteria(cls, lambda c: c.deleted_at.is_(None), include_aliases=True)
+            )
 
 
 def get_db() -> Generator[Session, None, None]:

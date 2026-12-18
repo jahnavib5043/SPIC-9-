@@ -5,7 +5,20 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from reportlab.graphics.charts.barcharts import VerticalBarChart
@@ -34,6 +47,7 @@ from ai_analytics import (
 )
 from auth import (
     create_access_token,
+    decode_token,
     get_current_user,
     hash_password,
     rate_limit,
@@ -41,6 +55,15 @@ from auth import (
 )
 from config import get_settings
 from database import get_db, init_db
+from realtime import event_bus
+from sync_service import (
+    check_idempotency,
+    get_changes_since,
+    parse_iso_dt,
+    record_sync_event,
+    save_idempotency,
+    serialize_entity,
+)
 from models import (
     AffordabilityGoal,
     AffordabilityReminder,
@@ -75,7 +98,12 @@ from modules.friend_ledger import (
     match_ledger_rule,
     set_transaction_owner,
 )
-from modules.receipt_scanner import parse_receipt_text, save_approved_receipt
+from modules.receipt_scanner import (
+    extract_text_from_image,
+    parse_receipt_text,
+    save_approved_receipt,
+    scan_receipt_images,
+)
 from ml.predictor import get_model_info
 from modules.sms_reader import (
     PRIVACY_POLICY_TEXT,
@@ -118,7 +146,11 @@ FRONTEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    yield
+    await event_bus.start()
+    try:
+        yield
+    finally:
+        await event_bus.stop()
 
 
 app = FastAPI(title="PayPilot API", version="1.0.0", lifespan=lifespan)
@@ -166,6 +198,9 @@ def _tx_to_dict(t: Transaction) -> dict:
         "ledger_person_id": t.ledger_person_id,
         "split_percent": t.split_percent,
         "created_at": t.created_at.isoformat() if t.created_at else None,
+        "updated_at": (t.updated_at or t.created_at).isoformat() if (t.updated_at or t.created_at) else None,
+        "deleted_at": t.deleted_at.isoformat() if t.deleted_at else None,
+        "client_uuid": t.client_uuid,
     }
 
 
@@ -215,6 +250,51 @@ def serve_icon():
     return FileResponse(
         os.path.join(FRONTEND_DIR, "icon.svg"),
         media_type="image/svg+xml",
+    )
+
+
+@app.get("/icon-192.png", include_in_schema=False)
+def serve_icon_192():
+    return FileResponse(
+        os.path.join(FRONTEND_DIR, "icon-192.png"),
+        media_type="image/png",
+    )
+
+
+@app.get("/icon-512.png", include_in_schema=False)
+def serve_icon_512():
+    return FileResponse(
+        os.path.join(FRONTEND_DIR, "icon-512.png"),
+        media_type="image/png",
+    )
+
+
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+def serve_apple_touch_icon():
+    return FileResponse(
+        os.path.join(FRONTEND_DIR, "apple-touch-icon.png"),
+        media_type="image/png",
+    )
+
+
+@app.get("/download/paypilot.apk", include_in_schema=False)
+def serve_apk_download():
+    apk_path = os.path.join(
+        FRONTEND_DIR,
+        "frontend",
+        "build",
+        "app",
+        "outputs",
+        "apk",
+        "release",
+        "app-release.apk",
+    )
+    if not os.path.exists(apk_path):
+        raise HTTPException(status_code=404, detail="APK not built yet")
+    return FileResponse(
+        apk_path,
+        media_type="application/vnd.android.package-archive",
+        filename="PayPilot.apk",
     )
 
 
@@ -314,8 +394,10 @@ def update_finance_profile(
         val = getattr(payload, field)
         if val is not None:
             setattr(current_user, field, val)
+    current_user.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(current_user)
+    record_sync_event(db, current_user.id, "profile", current_user.id, "upsert", current_user.updated_at)
     return get_finance_profile(current_user)
 
 
@@ -374,9 +456,18 @@ def list_transactions(
 @app.post("/transactions", status_code=status.HTTP_201_CREATED)
 def create_transaction(
     payload: TransactionCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    existing_row, cached_resp = check_idempotency(
+        db, current_user.id, idempotency_key, payload.client_uuid, Transaction
+    )
+    if cached_resp is not None:
+        return cached_resp
+    if existing_row is not None:
+        return _tx_to_dict(existing_row)
+
     cat = payload.category
     if not cat:
         cat = categorize_merchant(
@@ -409,6 +500,7 @@ def create_transaction(
             ledger_person_id = matched_rule.ledger_person_id
             split_percent = matched_rule.split_percent
 
+    now = datetime.utcnow()
     tx = Transaction(
         user_id=current_user.id,
         amount=payload.amount,
@@ -423,11 +515,16 @@ def create_transaction(
         owner_type=owner_type,
         ledger_person_id=ledger_person_id,
         split_percent=split_percent,
+        client_uuid=payload.client_uuid,
+        updated_at=now,
     )
     db.add(tx)
     db.commit()
     db.refresh(tx)
-    return _tx_to_dict(tx)
+    res_dict = _tx_to_dict(tx)
+    save_idempotency(db, current_user.id, idempotency_key, "transaction", tx.id, res_dict)
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert", tx.updated_at)
+    return res_dict
 
 
 def _update_tx_impl(
@@ -445,6 +542,35 @@ def _update_tx_impl(
         raise HTTPException(status_code=404, detail="Transaction not found.")
 
     old_category = tx.category
+    server_ts = tx.updated_at or tx.created_at or datetime.utcnow()
+    base_ts = parse_iso_dt(payload.base_updated_at)
+    client_ts = parse_iso_dt(payload.client_updated_at) or datetime.utcnow()
+    conflict_info = None
+
+    if base_ts is not None and server_ts > base_ts:
+        # Both devices edited while one was offline; last-write-wins by timestamp
+        if client_ts >= server_ts:
+            conflict_info = {
+                "entity": "transaction",
+                "id": tx.id,
+                "resolution": "client_wins_last_write",
+                "server_updated_at": server_ts.isoformat(),
+                "client_updated_at": client_ts.isoformat(),
+                "superseded_record": _tx_to_dict(tx),
+            }
+        else:
+            conflict_info = {
+                "entity": "transaction",
+                "id": tx.id,
+                "resolution": "server_wins_last_write",
+                "server_updated_at": server_ts.isoformat(),
+                "client_updated_at": client_ts.isoformat(),
+                "server_record": _tx_to_dict(tx),
+            }
+            out = _tx_to_dict(tx)
+            out["conflict"] = conflict_info
+            return out
+
     for field in [
         "amount",
         "category",
@@ -460,6 +586,7 @@ def _update_tx_impl(
         if val is not None:
             setattr(tx, field, val)
 
+    tx.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(tx)
 
@@ -477,7 +604,11 @@ def _update_tx_impl(
             apply_to_existing=payload.apply_category_to_past,
         )
 
-    return _tx_to_dict(tx)
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert", tx.updated_at)
+    out = _tx_to_dict(tx)
+    if conflict_info:
+        out["conflict"] = conflict_info
+    return out
 
 
 @app.put("/transactions/{tx_id}")
@@ -513,8 +644,11 @@ def delete_transaction(
     )
     if not tx:
         raise HTTPException(status_code=404, detail="Transaction not found.")
-    db.delete(tx)
+    now = datetime.utcnow()
+    tx.deleted_at = now
+    tx.updated_at = now
     db.commit()
+    record_sync_event(db, current_user.id, "transaction", tx_id, "delete", now)
     return {"deleted": True, "id": tx_id}
 
 
@@ -736,8 +870,10 @@ def export_statement(
             ]
         )
     )
+    # pyrefly: ignore[bad-argument-type]
     story.append(tbl)
-    doc.build(story)
+    # pyrefly: ignore[bad-argument-type]
+    doc.build(stotyuiry)
     return Response(
         content=pdf_buf.getvalue(),
         media_type="application/pdf",
@@ -785,6 +921,7 @@ def add_bank_account(
     db.add(acc)
     db.commit()
     db.refresh(acc)
+    record_sync_event(db, current_user.id, "bank_account", acc.id, "upsert", acc.updated_at)
     return {
         "id": acc.id,
         "bank_name": acc.bank_name,
@@ -943,8 +1080,10 @@ def upsert_budget(
     if existing:
         existing.limit_amount = payload.limit_amount
         existing.alerts_enabled = payload.alerts_enabled
+        existing.updated_at = datetime.utcnow()
         db.commit()
         db.refresh(existing)
+        record_sync_event(db, current_user.id, "budget", existing.id, "upsert", existing.updated_at)
         return {
             "id": existing.id,
             "category": existing.category,
@@ -958,10 +1097,13 @@ def upsert_budget(
         limit_amount=payload.limit_amount,
         alerts_enabled=payload.alerts_enabled,
         month_year=my,
+        client_uuid=payload.client_uuid,
+        updated_at=datetime.utcnow(),
     )
     db.add(b)
     db.commit()
     db.refresh(b)
+    record_sync_event(db, current_user.id, "budget", b.id, "upsert", b.updated_at)
     return {
         "id": b.id,
         "category": b.category,
@@ -983,8 +1125,11 @@ def delete_budget(
     )
     if not b:
         raise HTTPException(status_code=404, detail="Budget not found.")
-    db.delete(b)
+    now = datetime.utcnow()
+    b.deleted_at = now
+    b.updated_at = now
     db.commit()
+    record_sync_event(db, current_user.id, "budget", budget_id, "delete", now)
     return {"deleted": True}
 
 
@@ -1029,9 +1174,14 @@ def sms_process(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return process_and_store_sms(
+    res = process_and_store_sms(
         db, current_user.id, payload.sender_id, payload.message, payload.received_at
     )
+    if res.get("status") == "saved" and res.get("transaction_id"):
+        record_sync_event(db, current_user.id, "transaction", res["transaction_id"], "upsert")
+    elif res.get("status") == "pending_review" and res.get("queue_id"):
+        record_sync_event(db, current_user.id, "sms_queue", res["queue_id"], "upsert")
+    return res
 
 
 @app.post("/api/sms/sync-batch")
@@ -1048,6 +1198,10 @@ def sms_sync_batch(
         )
         summary[res["status"]] = summary.get(res["status"], 0) + 1
         results.append(res)
+        if res.get("status") == "saved" and res.get("transaction_id"):
+            record_sync_event(db, current_user.id, "transaction", res["transaction_id"], "upsert")
+        elif res.get("status") == "pending_review" and res.get("queue_id"):
+            record_sync_event(db, current_user.id, "sms_queue", res["queue_id"], "upsert")
     return {"summary": summary, "results": results}
 
 
@@ -1108,6 +1262,8 @@ def sms_confirm(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "sms_queue", queue_id, "upsert")
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert", tx.updated_at)
     return {"confirmed": True, "transaction": _tx_to_dict(tx)}
 
 
@@ -1121,6 +1277,7 @@ def sms_reject(
         item = reject_sms_item(db, current_user.id, queue_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "sms_queue", item.id, "upsert")
     return {"rejected": True, "id": item.id, "status": item.status}
 
 
@@ -1143,6 +1300,7 @@ def add_category(
         cat = create_custom_category(db, current_user.id, payload.name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "category", cat.id, "upsert")
     return {"id": cat.id, "name": cat.name}
 
 
@@ -1196,6 +1354,7 @@ def create_category_rule(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "category_rule", rule.id, "upsert", rule.updated_at)
     return {
         "id": rule.id,
         "merchant_name": rule.merchant_name,
@@ -1256,6 +1415,7 @@ def add_affordability_goal(
         payload.saved_amount,
         payload.notes,
     )
+    record_sync_event(db, current_user.id, "goal", goal.id, "upsert")
     return {
         "id": goal.id,
         "item_name": goal.item_name,
@@ -1273,6 +1433,7 @@ def add_affordability_reminder(
     rem = create_affordability_reminder(
         db, current_user.id, payload.item_name, payload.price, payload.days_from_now
     )
+    record_sync_event(db, current_user.id, "reminder", rem.id, "upsert")
     return {
         "id": rem.id,
         "item_name": rem.item_name,
@@ -1326,11 +1487,34 @@ def dismiss_affordability_reminder(
     if not rem:
         raise HTTPException(status_code=404, detail="Reminder not found.")
     rem.status = "DISMISSED"
+    rem.updated_at = datetime.utcnow()
     db.commit()
+    record_sync_event(db, current_user.id, "reminder", rem.id, "upsert", rem.updated_at)
     return {"dismissed": True, "id": rem.id}
 
 
 # --- Receipt Scanner ---
+def _assign_receipt_category(db: Session, user_id: int, parsed: dict, raw_text: str | None) -> dict:
+    cat = categorize_merchant(
+        db,
+        user_id,
+        str(parsed.get("merchant") or parsed.get("shop_name") or ""),
+        amount=float(parsed.get("grand_total") or parsed.get("total_amount") or 0.0),
+        tx_type="DEBIT",
+    )
+    if cat == "Other" and raw_text:
+        cat = categorize_merchant(
+            db,
+            user_id,
+            raw_text[:300],
+            amount=float(parsed.get("grand_total") or parsed.get("total_amount") or 0.0),
+            tx_type="DEBIT",
+        )
+    parsed["category"] = cat
+    parsed["suggested_category"] = cat
+    return parsed
+
+
 @app.post("/api/receipts/parse")
 def receipt_parse(
     payload: ReceiptParseIn,
@@ -1338,23 +1522,64 @@ def receipt_parse(
     db: Session = Depends(get_db),
 ):
     if payload.ocr_text:
-        parsed = parse_receipt_text(payload.ocr_text)
+        parsed = parse_receipt_text(payload.ocr_text, use_ai=payload.use_ai)
     else:
         parsed = {
+            "merchant": payload.shop_name or "Manual Store",
             "shop_name": payload.shop_name or "Manual Store",
+            "grand_total": payload.total_amount or 0.0,
             "total_amount": payload.total_amount or 0.0,
+            "total_tax": payload.tax_amount or 0.0,
             "tax_amount": payload.tax_amount or 0.0,
+            "date": (payload.bill_date or date.today()).isoformat(),
             "bill_date": (payload.bill_date or date.today()).isoformat(),
             "items": payload.items or [],
+            "taxes": [],
+            "needs_review": False,
+            "review_reasons": [],
+            "confidence": {},
+            "raw_text": "",
         }
-    parsed["suggested_category"] = categorize_merchant(
-        db,
-        current_user.id,
-        str(parsed["shop_name"]),
-        amount=float(parsed["total_amount"]),
-        tx_type="DEBIT",
-    )
-    return parsed
+    return _assign_receipt_category(db, current_user.id, parsed, payload.ocr_text)
+
+
+@app.post("/api/receipts/scan-image")
+async def receipt_scan_image(
+    file: UploadFile | None = File(None),
+    files: list[UploadFile] | None = File(None),
+    use_ai: bool = Form(False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    uploads = [u for u in ([file] if file else []) + (files or []) if u is not None]
+    if not uploads:
+        raise HTTPException(status_code=400, detail="Please upload at least one receipt image.")
+
+    allowed_types = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/bmp"}
+    raw_images: list[bytes] = []
+    for u in uploads:
+        if u.content_type and u.content_type.lower() not in allowed_types:
+            raise HTTPException(status_code=400, detail="Unsupported image format. Use PNG, JPG, or WEBP.")
+        raw_bytes = await u.read()
+        if not raw_bytes:
+            raise HTTPException(status_code=400, detail="Empty image file.")
+        if len(raw_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Image too large (max 10 MB).")
+        raw_images.append(raw_bytes)
+
+    try:
+        if len(raw_images) == 1:
+            # Keep extract_text_from_image compatibility for single-image mocks & direct OCR
+            ocr_text = extract_text_from_image(raw_images[0])
+            parsed = parse_receipt_text(ocr_text, use_ai=use_ai)
+        else:
+            parsed = scan_receipt_images(raw_images, use_ai=use_ai)
+            ocr_text = parsed.get("raw_text", "")
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Could not read receipt image: {exc}")
+
+    parsed["ocr_text"] = ocr_text
+    return _assign_receipt_category(db, current_user.id, parsed, ocr_text)
 
 
 @app.post("/api/receipts/save", status_code=status.HTTP_201_CREATED)
@@ -1374,7 +1599,10 @@ def receipt_save(
         category=payload.category,
         payment_method=payload.payment_method,
         image_reference=payload.image_reference,
+        corrections=payload.corrections,
     )
+    record_sync_event(db, current_user.id, "receipt", receipt.id, "upsert")
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert", tx.updated_at)
     return {"receipt_id": receipt.id, "transaction": _tx_to_dict(tx)}
 
 
@@ -1440,6 +1668,7 @@ def create_ledger_person(
     db.add(person)
     db.commit()
     db.refresh(person)
+    record_sync_event(db, current_user.id, "ledger_person", person.id, "upsert", person.updated_at)
     return compute_person_balance(db, current_user.id, person)
 
 
@@ -1463,8 +1692,10 @@ def update_ledger_person(
         person.opening_balance = payload.opening_balance
     if payload.opening_date is not None:
         person.opening_date = payload.opening_date
+    person.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(person)
+    record_sync_event(db, current_user.id, "ledger_person", person.id, "upsert", person.updated_at)
     return compute_person_balance(db, current_user.id, person)
 
 
@@ -1481,8 +1712,11 @@ def delete_ledger_person(
     )
     if not person:
         raise HTTPException(status_code=404, detail="Ledger person not found.")
-    db.delete(person)
+    now = datetime.utcnow()
+    person.deleted_at = now
+    person.updated_at = now
     db.commit()
+    record_sync_event(db, current_user.id, "ledger_person", person_id, "delete", now)
     return {"deleted": True, "id": person_id}
 
 
@@ -1520,6 +1754,7 @@ def update_transaction_owner(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert", tx.updated_at)
     return {"transaction": _tx_to_dict(tx), "warning": warning}
 
 
@@ -1564,7 +1799,10 @@ def ledger_bulk_tag(
             t.split_percent = (
                 payload.split_percent if payload.owner_type == "SHARED" else 100.0
             )
+        t.updated_at = datetime.utcnow()
     db.commit()
+    for t in rows:
+        record_sync_event(db, current_user.id, "transaction", t.id, "upsert", t.updated_at)
     return {"updated": len(rows)}
 
 
@@ -1627,6 +1865,7 @@ def create_ledger_rule(
     if payload.apply_to_existing:
         applied_count = apply_rule_to_existing_transactions(db, current_user.id, rule)
 
+    record_sync_event(db, current_user.id, "ledger_rule", rule.id, "upsert", rule.updated_at)
     return {
         "id": rule.id,
         "ledger_person_id": rule.ledger_person_id,
@@ -1651,7 +1890,115 @@ def delete_ledger_rule(
     )
     if not rule:
         raise HTTPException(status_code=404, detail="Ledger rule not found.")
-    db.delete(rule)
+    now = datetime.utcnow()
+    rule.deleted_at = now
+    rule.updated_at = now
     db.commit()
+    record_sync_event(db, current_user.id, "ledger_rule", rule_id, "delete", now)
     return {"deleted": True, "id": rule_id}
+
+
+# --- Sync & Realtime WebSocket ---
+@app.get("/api/sync/changes")
+def sync_changes(
+    cursor: int | None = Query(default=None, ge=0),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=200, ge=1, le=500),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return get_changes_since(db, current_user.id, cursor, page=page, page_size=page_size)
+
+
+@app.post("/api/sync/push")
+def sync_push(
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Apply batched offline mutations with idempotency and last-write-wins conflict reporting."""
+    ops = payload.get("operations") or []
+    applied: list[dict] = []
+    conflicts: list[dict] = []
+
+    for op in ops:
+        entity = op.get("entity")
+        action = op.get("action")
+        data = op.get("data") or {}
+        idem_key = op.get("idempotency_key") or op.get("client_uuid")
+        client_uuid = op.get("client_uuid") or data.get("client_uuid")
+
+        if entity == "transaction":
+            if action == "create":
+                tx_payload = TransactionCreate(**{**data, "client_uuid": client_uuid})
+                res = create_transaction(
+                    tx_payload,
+                    idempotency_key=idem_key,
+                    current_user=current_user,
+                    db=db,
+                )
+                applied.append({"entity": "transaction", "action": "create", "record": res})
+            elif action == "update":
+                tx_id = int(op.get("id") or data.get("id"))
+                upd = TransactionUpdate(
+                    **{
+                        k: v
+                        for k, v in data.items()
+                        if k != "id"
+                    },
+                    base_updated_at=op.get("base_updated_at"),
+                    client_updated_at=op.get("client_updated_at"),
+                )
+                res = _update_tx_impl(tx_id, upd, current_user, db)
+                if res.get("conflict"):
+                    conflicts.append(res["conflict"])
+                applied.append({"entity": "transaction", "action": "update", "record": res})
+            elif action == "delete":
+                tx_id = int(op.get("id") or data.get("id"))
+                tx = (
+                    db.query(Transaction)
+                    .filter(Transaction.id == tx_id, Transaction.user_id == current_user.id)
+                    .first()
+                )
+                if tx:
+                    now = datetime.utcnow()
+                    tx.deleted_at = now
+                    tx.updated_at = now
+                    db.commit()
+                    record_sync_event(db, current_user.id, "transaction", tx_id, "delete", now)
+                applied.append({"entity": "transaction", "action": "delete", "id": tx_id})
+
+    snap = get_changes_since(db, current_user.id, cursor=payload.get("cursor"))
+    return {"applied": applied, "conflicts": conflicts, "cursor": snap["cursor"]}
+
+
+@app.websocket("/ws/events")
+async def websocket_events(websocket: WebSocket, token: str | None = Query(default=None)):
+    raw_token = token
+    if not raw_token:
+        auth_hdr = websocket.headers.get("authorization", "")
+        if auth_hdr.lower().startswith("bearer "):
+            raw_token = auth_hdr[7:].strip()
+
+    if not raw_token:
+        await websocket.close(code=1008)
+        return
+
+    try:
+        payload = decode_token(raw_token)
+        user_id = int(payload["user_id"])
+    except Exception:
+        await websocket.close(code=1008)
+        return
+
+    await event_bus.connect(user_id, websocket)
+    try:
+        while True:
+            msg = await websocket.receive_text()
+            if msg == "ping":
+                await websocket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        event_bus.disconnect(user_id, websocket)
+    except Exception:
+        event_bus.disconnect(user_id, websocket)
 

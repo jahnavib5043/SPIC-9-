@@ -62,6 +62,7 @@ class TransactionCreate(BaseModel):
     owner_type: Literal["MINE", "PERSON", "SHARED"] | None = "MINE"
     ledger_person_id: int | None = None
     split_percent: float = Field(50.0, ge=0, le=100)
+    client_uuid: str | None = Field(None, max_length=64)
 
 
 class TransactionUpdate(BaseModel):
@@ -75,6 +76,8 @@ class TransactionUpdate(BaseModel):
     tx_type: Literal["DEBIT", "CREDIT"] | None = None
     reference_id: str | None = Field(None, max_length=120)
     apply_category_to_past: bool = False
+    base_updated_at: datetime | None = None
+    client_updated_at: datetime | None = None
 
 
 class TransactionOut(BaseModel):
@@ -94,6 +97,10 @@ class TransactionOut(BaseModel):
     ledger_person_id: int | None = None
     split_percent: float = 50.0
     created_at: datetime | None = None
+    updated_at: datetime | None = None
+    deleted_at: datetime | None = None
+    client_uuid: str | None = None
+    conflict: dict[str, Any] | None = None
 
 
 # --- Bank Accounts ---
@@ -123,6 +130,7 @@ class BudgetCreate(BaseModel):
     limit_amount: float = Field(..., gt=0)
     alerts_enabled: bool = True
     month_year: str | None = Field(None, pattern=r"^\d{4}-\d{2}$")
+    client_uuid: str | None = Field(None, max_length=64)
 
 
 class BudgetOut(BaseModel):
@@ -209,6 +217,7 @@ class ReceiptParseIn(BaseModel):
     tax_amount: float | None = Field(0.0, ge=0)
     bill_date: date | None = None
     items: list[dict[str, Any]] | None = None
+    use_ai: bool = False
 
 
 class ReceiptSaveIn(BaseModel):
@@ -217,9 +226,11 @@ class ReceiptSaveIn(BaseModel):
     tax_amount: float = Field(0.0, ge=0)
     bill_date: date | None = None
     items: list[dict[str, Any]] = []
+    taxes: list[dict[str, Any]] = []
     category: str | None = None
     payment_method: str = "UPI"
     image_reference: str | None = None
+    corrections: list[dict[str, Any]] = []
 
 
 # --- Friend Ledger ---

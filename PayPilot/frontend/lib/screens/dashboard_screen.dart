@@ -2,9 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../widgets/sync_status_chip.dart';
+import 'affordability_screen.dart';
 import 'ai_assistant_screen.dart';
+import 'friend_ledger_screen.dart';
 import 'insights_screen.dart';
+import 'prediction_screen.dart';
 import 'profile_screen.dart';
+import 'receipt_scanner_screen.dart';
+import 'savings_tips_screen.dart';
 import 'sms_review_screen.dart';
 import 'transactions_screen.dart';
 
@@ -18,27 +24,133 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _idx = 0;
 
+  void _openMoreSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0B241F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Wrap(
+            runSpacing: 8,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sms_rounded, color: Color(0xFFF3D078)),
+                title: const Text('SMS & Review'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsReviewScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.group_rounded, color: Color(0xFF34D399)),
+                title: const Text('Friend Ledger'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendLedgerScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_rounded, color: Color(0xFFF3D078)),
+                title: const Text('Profile & Banks'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF34D399)),
+                title: const Text('AI Assistant'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AiAssistantScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.trending_up_rounded, color: Color(0xFFF3D078)),
+                title: const Text('Predictions & Savings Tips'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const PredictionScreen()));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.lightbulb_outline_rounded, color: Color(0xFF34D399)),
+                title: const Text('Savings Tips'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SavingsTipsScreen()));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       const _HomeTab(),
       const TransactionsScreen(),
-      const AiAssistantScreen(),
+      const AffordabilityScreen(),
+      const ReceiptScannerScreen(),
       const InsightsScreen(),
-      const ProfileScreen(),
     ];
     return Scaffold(
       body: pages[_idx],
       bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF27293D),
+        backgroundColor: const Color(0xFF061A17),
+        indicatorColor: const Color(0x28D4AF37),
         selectedIndex: _idx,
-        onDestinationSelected: (i) => setState(() => _idx = i),
+        onDestinationSelected: (i) {
+          if (i == 4) {
+            _openMoreSheet();
+            return;
+          }
+          setState(() => _idx = i);
+        },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Dashboard'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_rounded), label: 'Transactions'),
-          NavigationDestination(icon: Icon(Icons.auto_awesome_rounded), label: 'Assistant'),
-          NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'Insights'),
-          NavigationDestination(icon: Icon(Icons.person_rounded), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded, color: Color(0xFFF3D078)),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz_rounded),
+            selectedIcon: Icon(Icons.swap_horiz_rounded, color: Color(0xFFF3D078)),
+            label: 'Txns',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.currency_rupee_rounded),
+            selectedIcon: Icon(Icons.currency_rupee_rounded, color: Color(0xFFF3D078)),
+            label: 'Afford',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded, color: Color(0xFFF3D078)),
+            label: 'Tools',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.more_horiz_rounded),
+            selectedIcon: Icon(Icons.more_horiz_rounded, color: Color(0xFFF3D078)),
+            label: 'More',
+          ),
         ],
       ),
     );
@@ -55,11 +167,30 @@ class _HomeTab extends StatefulWidget {
 class _HomeTabState extends State<_HomeTab> {
   Map<String, dynamic>? _dash;
   bool _loading = true;
+  int _lastSyncGen = -1;
+  ApiService? _api;
 
   @override
   void initState() {
     super.initState();
+    _api = context.read<ApiService>();
+    _lastSyncGen = _api!.syncGeneration;
+    _api!.addListener(_onSyncChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _api?.removeListener(_onSyncChanged);
+    super.dispose();
+  }
+
+  void _onSyncChanged() {
+    if (!mounted || _api == null) return;
+    if (_api!.syncGeneration != _lastSyncGen) {
+      _lastSyncGen = _api!.syncGeneration;
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -75,11 +206,16 @@ class _HomeTabState extends State<_HomeTab> {
   @override
   Widget build(BuildContext context) {
     final screenW = MediaQuery.of(context).size.width;
+    final api = context.watch<ApiService>();
     return Scaffold(
       appBar: AppBar(
         title: const Text('PayPilot'),
         backgroundColor: Colors.transparent,
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 6),
+            child: Center(child: SyncStatusChip()),
+          ),
           IconButton(
             icon: const Icon(Icons.sms_rounded),
             tooltip: 'SMS Review',
@@ -89,7 +225,10 @@ class _HomeTabState extends State<_HomeTab> {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _load,
+          onRefresh: () async {
+            await api.syncNow();
+            await _load();
+          },
           child: _loading || _dash == null
               ? const Center(child: CircularProgressIndicator())
               : LayoutBuilder(

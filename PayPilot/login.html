@@ -1,79 +1,205 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PayPilot — Sign In</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#061A17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PayPilot">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet">
   <style>
     :root {
-      --bg: #0F1021;
-      --surface: rgba(26, 28, 52, 0.82);
-      --primary: #7C5CFF;
-      --accent: #00F5D4;
-      --pink: #FF5D8F;
+      --bg: #061A17;
+      --surface: rgba(11, 36, 31, 0.84);
+      --primary: #D4AF37;
+      --accent: #34D399;
+      --indigo: #14B8A6;
       --text: #F8FAFC;
-      --muted: #A6ACCD;
-      --danger: #FF5D8F;
+      --muted: #9CC2B8;
+      --danger: #FB7185;
     }
-    * { box-sizing: border-box; font-family: 'Outfit', sans-serif; }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     body {
-      margin: 0; min-height: 100vh;
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
       background:
-        radial-gradient(circle at 12% 18%, rgba(124,92,255,0.32), transparent 40%),
-        radial-gradient(circle at 88% 15%, rgba(0,245,212,0.22), transparent 38%),
-        radial-gradient(circle at 75% 88%, rgba(255,93,143,0.20), transparent 42%),
+        radial-gradient(circle at 14% 16%, rgba(16, 185, 129, 0.24), transparent 42%),
+        radial-gradient(circle at 86% 14%, rgba(212, 175, 55, 0.18), transparent 38%),
+        radial-gradient(circle at 78% 88%, rgba(20, 184, 166, 0.16), transparent 42%),
         var(--bg);
-      color: var(--text); display: flex; align-items: center; justify-content: center; padding: 20px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)) 20px;
     }
+
     .card {
-      width: 100%; max-width: 420px; background: var(--surface); backdrop-filter: blur(16px);
-      border-radius: 24px; padding: 30px;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.08);
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      border-radius: 24px;
+      padding: 32px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.09);
     }
-    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
-    .brand img { width: 44px; height: 44px; filter: drop-shadow(0 6px 14px rgba(124,92,255,0.45)); }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .brand img {
+      width: 44px;
+      height: 44px;
+      filter: drop-shadow(0 6px 14px rgba(212, 175, 55, 0.35));
+    }
+
     .brand h1 {
-      margin: 0; font-size: 1.65rem; font-weight: 700;
-      background: linear-gradient(135deg, #FFFFFF 20%, var(--accent) 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #FFFFFF 25%, #F3D078 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
+
     .tabs {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px;
-      background: rgba(15,16,33,0.75); padding: 5px; border-radius: 14px;
-      border: 1px solid rgba(255,255,255,0.06);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 22px;
+      background: rgba(11, 16, 32, 0.85);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
     }
+
     .tab {
-      padding: 10px; border: none; background: transparent; color: var(--muted);
-      font-weight: 600; border-radius: 10px; cursor: pointer; transition: all 0.2s ease;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
     }
+
     .tab.active {
-      background: linear-gradient(135deg, var(--primary), #00D2FF);
-      color: #fff; box-shadow: 0 6px 18px rgba(124,92,255,0.35);
+      background: linear-gradient(135deg, #D4AF37, #F3D078);
+      color: #0B1020;
+      box-shadow: 0 6px 18px rgba(212, 175, 55, 0.28);
     }
-    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
     input {
-      width: 100%; padding: 12px 14px; border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.1); background: rgba(15,16,33,0.7);
-      color: var(--text); margin-bottom: 14px; font-size: 0.95rem; outline: none;
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(11, 16, 32, 0.85);
+      color: var(--text);
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+      outline: none;
       transition: border-color 0.2s, box-shadow 0.2s;
     }
+
+    input::placeholder {
+      color: #64748B;
+    }
+
     input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(0,245,212,0.18);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.20);
     }
+
     button.submit {
-      width: 100%; padding: 13px; border: none; border-radius: 14px; font-weight: 600; font-size: 1rem;
-      background: linear-gradient(135deg, var(--primary), var(--pink));
-      color: #fff; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.2s ease;
-      box-shadow: 0 10px 24px rgba(124,92,255,0.35);
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 1rem;
+      background: linear-gradient(135deg, #D4AF37, #F3D078);
+      color: #0B1020;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 10px 24px rgba(212, 175, 55, 0.28);
     }
-    button.submit:hover { transform: translateY(-1px); box-shadow: 0 14px 28px rgba(255,93,143,0.35); }
-    .msg { margin-top: 12px; font-size: 0.9rem; color: var(--danger); min-height: 20px; }
+
+    button.submit:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 28px rgba(212, 175, 55, 0.38);
+    }
+
+    .msg {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: var(--danger);
+      min-height: 20px;
+    }
+
+    .install-row {
+      display: none;
+      margin-top: 12px;
+    }
+
+    .install-row button {
+      width: 100%;
+      padding: 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.12);
+      color: #34D399;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)) 14px;
+      }
+
+      .card {
+        padding: 24px 18px;
+        border-radius: 20px;
+      }
+
+      input {
+        font-size: 16px;
+      }
+    }
   </style>
 </head>
+
 <body>
   <div class="card">
     <div class="brand">
@@ -92,22 +218,48 @@
     <form id="authForm" onsubmit="handleSubmit(event)">
       <div id="registerFields" style="display:none">
         <label>Full Name</label>
-        <input type="text" id="name" placeholder="Aarav Sharma">
+        <input type="text" id="name" autocomplete="name" placeholder="Aarav Sharma">
         <label>Phone Number</label>
-        <input type="tel" id="phone" placeholder="+91 9876543210">
+        <input type="tel" id="phone" autocomplete="tel" placeholder="+91 9876543210">
       </div>
       <label>Email Address</label>
-      <input type="email" id="email" required placeholder="you@example.com">
+      <input type="email" id="email" autocomplete="email" required placeholder="you@example.com">
       <label>Password</label>
-      <input type="password" id="password" required minlength="6" placeholder="••••••••">
+      <input type="password" id="password" autocomplete="current-password" required minlength="6" placeholder="••••••••">
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;cursor:pointer;font-size:0.84rem;">
+        <input type="checkbox" id="rememberMe" checked style="width:auto;margin:0;accent-color:#D4AF37;">
+        <span>Keep me signed in &amp; remember email</span>
+      </label>
       <button type="submit" class="submit" id="submitBtn">Sign In</button>
       <div class="msg" id="msg"></div>
     </form>
+    <div class="install-row" id="installRow">
+      <button type="button" id="installBtn">📲 Install PayPilot App</button>
+    </div>
   </div>
 
   <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => { });
+    let _deferredInstall = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      _deferredInstall = e;
+      const row = document.getElementById('installRow');
+      if (row) row.style.display = 'block';
+    });
+    document.getElementById('installBtn')?.addEventListener('click', async () => {
+      if (!_deferredInstall) return;
+      _deferredInstall.prompt();
+      await _deferredInstall.userChoice;
+      _deferredInstall = null;
+      document.getElementById('installRow').style.display = 'none';
+    });
     if (localStorage.getItem('paypilot_token')) {
       window.location.href = '/index.html';
+    }
+    const savedEmail = localStorage.getItem('paypilot_saved_email');
+    if (savedEmail) {
+      document.getElementById('email').value = savedEmail;
     }
     let mode = 'login';
     function switchMode(m) {
@@ -140,6 +292,11 @@
         }
         localStorage.setItem('paypilot_token', data.access_token);
         localStorage.setItem('paypilot_user', JSON.stringify({ name: data.name, email: data.email, user_id: data.user_id }));
+        if (document.getElementById('rememberMe')?.checked) {
+          localStorage.setItem('paypilot_saved_email', email);
+        } else {
+          localStorage.removeItem('paypilot_saved_email');
+        }
         window.location.href = '/index.html';
       } catch (err) {
         msg.textContent = 'Network error. Please try again.';
@@ -147,5 +304,5 @@
     }
   </script>
 </body>
-</html>
 
+</html>

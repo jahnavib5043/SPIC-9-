@@ -14,11 +14,31 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   List<TransactionModel> _items = [];
   bool _loading = true;
   final _searchCtrl = TextEditingController();
+  int _lastSyncGen = -1;
+  ApiService? _api;
 
   @override
   void initState() {
     super.initState();
+    _api = context.read<ApiService>();
+    _lastSyncGen = _api!.syncGeneration;
+    _api!.addListener(_onSyncChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _api?.removeListener(_onSyncChanged);
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onSyncChanged() {
+    if (!mounted || _api == null) return;
+    if (_api!.syncGeneration != _lastSyncGen) {
+      _lastSyncGen = _api!.syncGeneration;
+      _load();
+    }
   }
 
   Future<void> _load() async {

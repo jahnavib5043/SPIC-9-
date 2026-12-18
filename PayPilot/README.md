@@ -42,3 +42,45 @@ cd PayPilot/backend
 pytest
 ```
 
+## Real-Time Cross-Device Sync (Web + Mobile)
+- **Single Source of Truth**: Both the web app and the Flutter mobile app use the same FastAPI REST API, the same JWT auth, and the same server database.
+- **Delta Sync & Offline Queue**:
+  - `GET /api/sync/changes?cursor=<n>` returns paginated initial snapshots (without cursor) or delta updates (`updated_at`, `deleted_at` soft deletes, `client_uuid`).
+  - `POST /api/sync/push` replays offline mutations with `Idempotency-Key` / `client_uuid` deduplication and last-write-wins conflict reporting.
+- **Live WebSocket Events**: `/ws/events?token=<jwt>` pushes `{entity, id, action, updated_at}` strictly to the authenticated user's connected devices. Web and mobile fall back to 30-second polling if the socket is unavailable.
+
+### Running Backend for a Real Phone (LAN / Wi-Fi / Hotspot)
+1. Start Uvicorn bound to all interfaces with **one worker** (required for in-memory WebSocket pub/sub when Redis is not configured):
+   ```bash
+   uvicorn main:app --app-dir PayPilot/backend --host 0.0.0.0 --port 8000 --workers 1
+   ```
+2. Find your PC's LAN IP (`ipconfig` on Windows, e.g., `10.100.175.57`), and ensure Windows Firewall allows incoming TCP on port `8000`.
+3. In the Flutter app (debug/dev builds), enter `http://<YOUR_PC_LAN_IP>:8000` in the **Server address** field on the login screen (or pass `--dart-define=API_BASE_URL=http://<YOUR_PC_LAN_IP>:8000`). For Android emulator, use `http://10.0.2.2:8000`.
+4. Alternatively, over USB with USB Debugging enabled:
+   ```bash
+   adb reverse tcp:8000 tcp:8000
+   ```
+   and use `http://127.0.0.1:8000` (mobile) or `http://localhost:8000` (Chrome PWA).
+
+### Production Deployment (Backend + Managed MySQL + HTTPS + CORS)
+1. **Database**: Provision a managed MySQL 8+ instance (e.g., AWS RDS, Azure Database for MySQL, DigitalOcean Managed MySQL, or PlanetScale) and set `DATABASE_URL=mysql+pymysql://<user>:<pass>@<host>:3306/paypilot` in `.env`.
+2. **Secrets & CORS**:
+   - Set a strong `SECRET_KEY` (never leave empty in production).
+   - Set `ALLOWED_ORIGINS=https://app.yourdomain.com` (exact web origin, comma-separated if multiple).
+3. **HTTPS**: Terminate TLS at a reverse proxy (Nginx, Caddy, Cloudflare, or managed PaaS) so both REST (`https://`) and WebSockets (`wss://`) are encrypted.
+4. **Workers & Redis Pub/Sub**:
+   - **Single worker**: Run `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` (no Redis required).
+   - **Multiple workers**: Install `redis` (`pip install redis`) and set `REDIS_URL=redis://localhost:6379/0` in `.env` so WebSocket events broadcast across all workers.
+5. **Release Flutter Build**:
+   ```bash
+   cd PayPilot/frontend
+   flutter build apk --release --dart-define=API_BASE_URL=https://api.yourdomain.com
+   ```
+   *(The dev "Server address" field is automatically hidden in release builds, and `AppConfig` enforces HTTPS.)*
+
+### Optional: Firebase Cloud Messaging (FCM) Setup
+1. Create a Firebase project and add your Android (`com.example.frontend` / your applicationId) and iOS apps; download `google-services.json` (`android/app/`) and `GoogleService-Info.plist` (`ios/Runner/`).
+2. Add `firebase_core` and `firebase_messaging` to `PayPilot/frontend/pubspec.yaml`.
+3. Set `FCM_SERVER_KEY` in `PayPilot/backend/.env` and register device FCM tokens per user.
+4. Send silent data-only messages (`{"type": "sync"}`) on mutations to wake the app for delta sync, and show local notifications only for items needing review (`sms_queue` `PENDING`) or budget alerts.
+

@@ -3,82 +3,228 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PayPilot — AI Personal Finance</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#6C63FF">
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#061A17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PayPilot">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
-    :root { --bg:#0F1021; --surface:rgba(26,28,52,0.82); --primary:#7C5CFF; --accent:#00F5D4; --pink:#FF5D8F; --text:#F8FAFC; --muted:#A6ACCD; --green:#2CE59B; --amber:#FFB703; --red:#FF5D8F; }
-    * { box-sizing:border-box; font-family:'Outfit',sans-serif; }
+    :root {
+      --bg: #061A17;
+      --surface: rgba(11, 36, 31, 0.84);
+      --primary: #D4AF37;
+      --accent: #34D399;
+      --indigo: #14B8A6;
+      --pink: #FB7185;
+      --text: #F8FAFC;
+      --muted: #9CC2B8;
+      --green: #34D399;
+      --amber: #FBBF24;
+      --red: #FB7185;
+    }
+    * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
     body {
-      margin:0; color:var(--text);
+      margin: 0; color: var(--text);
       background:
-        radial-gradient(circle at 15% 10%, rgba(124,92,255,0.22), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(0,245,212,0.14), transparent 34%),
-        radial-gradient(circle at 82% 88%, rgba(255,93,143,0.14), transparent 38%),
+        radial-gradient(circle at 14% 12%, rgba(16,185,129,0.24), transparent 40%),
+        radial-gradient(circle at 86% 14%, rgba(212,175,55,0.18), transparent 36%),
+        radial-gradient(circle at 80% 88%, rgba(20,184,166,0.16), transparent 40%),
         var(--bg);
       background-attachment: fixed;
     }
-    .app-shell { display:flex; min-height:100vh; }
-    .nav { width:246px; flex-shrink:0; display:flex; flex-direction:column; padding:22px 14px; background:rgba(19,20,40,0.88); backdrop-filter:blur(16px); border-right:1px solid rgba(255,255,255,0.08); gap:18px; position:sticky; top:0; height:100vh; }
-    .nav-brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.35rem; padding:4px 8px; background:linear-gradient(135deg,#FFFFFF 25%,var(--accent) 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-    .nav-brand img { width:34px; height:34px; filter:drop-shadow(0 4px 12px rgba(124,92,255,0.45)); }
-    .nav-links { display:flex; flex-direction:column; gap:8px; flex:1; }
-    .tab-btn, .btn { padding:10px 14px; border-radius:12px; border:1px solid rgba(255,255,255,0.05); font-weight:600; cursor:pointer; background:rgba(255,255,255,0.03); color:var(--muted); text-decoration:none; font-size:0.9rem; text-align:left; transition:all 0.18s ease; }
-    .tab-btn:hover, .btn:hover { color:#fff; background:rgba(124,92,255,0.16); transform:translateY(-1px); }
-    .nav-links .tab-btn, .nav-links .btn { width:100%; display:block; }
-    .nav-links .btn.danger { margin-top:auto; }
-    .tab-btn.active, .btn.primary { background:linear-gradient(135deg,var(--primary),#00D2FF); color:#fff; border-color:transparent; box-shadow:0 8px 20px rgba(124,92,255,0.3); }
-    .btn.accent { background:linear-gradient(135deg,var(--accent),#00D2FF); color:#0F1021; border-color:transparent; font-weight:700; }
-    .btn.danger { background:rgba(255,93,143,0.15); color:var(--red); border-color:rgba(255,93,143,0.28); }
-    .btn.danger:hover { background:rgba(255,93,143,0.28); color:#fff; }
-    .container { flex:1; min-width:0; max-width:1240px; margin:0 auto; padding:26px; }
-    @media (max-width: 820px) {
-      .app-shell { flex-direction:column; }
-      .nav { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid rgba(255,255,255,0.08); }
-      .nav-links { flex-direction:row; flex-wrap:wrap; }
-      .nav-links .tab-btn, .nav-links .btn { width:auto; }
-      .nav-links .btn.danger { margin-top:0; }
+    .app-shell { display: flex; min-height: 100vh; }
+    .nav {
+      width: 248px; flex-shrink: 0; display: flex; flex-direction: column; padding: 22px 14px;
+      background: rgba(6, 26, 23, 0.90); backdrop-filter: blur(20px);
+      border-right: 1px solid rgba(255,255,255,0.08); gap: 18px; position: sticky; top: 0; height: 100vh;
     }
-    .banner { background:linear-gradient(135deg,rgba(255,183,3,0.16),rgba(255,93,143,0.12)); border:1px solid rgba(255,183,3,0.55); color:#FFD166; padding:12px 16px; border-radius:14px; margin-bottom:18px; display:none; justify-content:space-between; align-items:center; gap:10px; }
-    .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); margin-bottom:18px; }
-    .grid-2 { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); margin-bottom:18px; }
-    .card { background:var(--surface); backdrop-filter:blur(14px); border-radius:18px; padding:20px; border:1px solid rgba(255,255,255,0.08); box-shadow:0 12px 32px rgba(0,0,0,0.28); transition:transform 0.18s ease, border-color 0.18s ease; }
-    .card:hover { border-color:rgba(124,92,255,0.28); }
-    .grid > .card { position:relative; overflow:hidden; }
-    .grid > .card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg,var(--primary),var(--accent)); }
-    .grid > .card:nth-child(1)::before { background:linear-gradient(90deg,#FF5D8F,#FF8FA3); }
-    .grid > .card:nth-child(2)::before { background:linear-gradient(90deg,#7C5CFF,#A78BFA); }
-    .grid > .card:nth-child(3)::before { background:linear-gradient(90deg,#00F5D4,#00D2FF); }
-    .grid > .card:nth-child(4)::before { background:linear-gradient(90deg,#FFB703,#FB8500); }
-    .card h3 { margin:0 0 12px; font-size:1.06rem; letter-spacing:0.2px; }
-    .kpi-label { font-size:0.82rem; color:var(--muted); font-weight:500; }
-    .kpi-val { font-size:1.65rem; font-weight:700; margin-top:6px; }
-    input, select, textarea { width:100%; padding:10px 12px; border-radius:11px; border:1px solid rgba(255,255,255,0.1); background:rgba(15,16,33,0.72); color:var(--text); margin-bottom:10px; font-size:0.9rem; outline:none; transition:border-color 0.2s, box-shadow 0.2s; }
-    input:focus, select:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,245,212,0.16); }
-    .panel { display:none; }
-    .panel.active { display:block; }
-    table { width:100%; border-collapse:collapse; font-size:0.88rem; }
-    th, td { padding:10px 6px; text-align:left; border-bottom:1px solid rgba(255,255,255,0.06); }
-    tbody tr:hover { background:rgba(255,255,255,0.03); }
-    th { color:var(--muted); font-weight:500; }
-    .pill { padding:3px 10px; border-radius:999px; font-size:0.75rem; font-weight:600; }
-    .pill.low { background:rgba(44,229,155,0.18); color:var(--green); }
-    .pill.medium { background:rgba(255,183,3,0.18); color:var(--amber); }
-    .pill.high { background:rgba(255,93,143,0.18); color:var(--red); }
-    .chat-box { max-height:280px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
-    .msg-u { align-self:flex-end; background:linear-gradient(135deg,var(--primary),var(--pink)); padding:9px 14px; border-radius:14px 14px 4px 14px; max-width:80%; color:#fff; }
-    .msg-a { align-self:flex-start; background:rgba(15,16,33,0.85); border:1px solid rgba(255,255,255,0.07); padding:9px 14px; border-radius:14px 14px 14px 4px; max-width:85%; }
+    .nav-brand {
+      display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.35rem; padding: 4px 8px;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #FFFFFF 25%, #F3D078 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .nav-brand img { width: 34px; height: 34px; filter: drop-shadow(0 4px 12px rgba(212,175,55,0.35)); }
+    .nav-links { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+    .tab-btn, .btn {
+      padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08);
+      font-weight: 600; cursor: pointer; background: rgba(255,255,255,0.04); color: var(--muted);
+      text-decoration: none; font-size: 0.9rem; text-align: left; transition: all 0.18s ease;
+    }
+    .tab-btn:hover, .btn:hover { color: #fff; background: rgba(99,102,241,0.22); border-color: rgba(212,175,55,0.35); transform: translateY(-1px); }
+    .nav-links .tab-btn, .nav-links .btn { width: 100%; display: block; }
+    .nav-links .btn.danger { margin-top: auto; }
+    .tab-btn.active, .btn.primary {
+      background: linear-gradient(135deg, #D4AF37, #F3D078);
+      color: #0B1020; border-color: transparent; font-weight: 700;
+      box-shadow: 0 8px 20px rgba(212,175,55,0.25);
+    }
+    .btn.accent { background: linear-gradient(135deg, #34D399, #10B981); color: #0B1020; border-color: transparent; font-weight: 700; }
+    .btn.danger { background: rgba(251,113,133,0.14); color: var(--red); border-color: rgba(251,113,133,0.3); }
+    .btn.danger:hover { background: rgba(251,113,133,0.28); color: #fff; }
+    .container { flex: 1; min-width: 0; max-width: 1240px; margin: 0 auto; padding: 26px; }
+    .mobile-header, .mobile-bottom-nav, .mobile-more-backdrop, .mobile-more-sheet, .pwa-install-banner { display: none; }
+    .pwa-splash {
+      position: fixed; inset: 0; z-index: 9999;
+      background: radial-gradient(circle at 50% 35%, rgba(52,211,153,0.18), transparent 55%), #061A17;
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      transition: opacity 0.3s ease;
+    }
+    .pwa-splash.show { display: flex; }
+    .pwa-splash.hide { opacity: 0; pointer-events: none; }
+    .pwa-splash img { width: 72px; height: 72px; filter: drop-shadow(0 10px 24px rgba(212,175,55,0.4)); }
+    .pwa-splash span { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; color: #F8FAFC; }
+    @media (max-width: 820px) {
+      html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
+      .app-shell { flex-direction: column; }
+      .nav { display: none; }
+      .mobile-header {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        position: sticky; top: 0; z-index: 40;
+        padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
+        background: rgba(6, 26, 23, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+      }
+      .mobile-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .mobile-header-left img { width: 28px; height: 28px; flex-shrink: 0; }
+      .mobile-header-title {
+        font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; color: #FFFFFF;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .mobile-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+      .mhdr-btn {
+        padding: 7px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12);
+        background: rgba(255,255,255,0.06); color: var(--text); font-size: 0.78rem;
+        font-weight: 600; cursor: pointer; text-decoration: none; touch-action: manipulation;
+      }
+      .mhdr-btn.install { background: linear-gradient(135deg, #34D399, #10B981); color: #061A17; border-color: transparent; display: none; }
+      .container {
+        width: 100%; max-width: 100%; margin: 0;
+        padding: 12px 12px calc(86px + env(safe-area-inset-bottom)) 12px;
+      }
+      .banner { flex-direction: column; align-items: flex-start; font-size: 0.85rem; padding: 12px; }
+      .pwa-install-banner {
+        display: none; align-items: center; justify-content: space-between; gap: 10px;
+        background: linear-gradient(135deg, rgba(52,211,153,0.16), rgba(20,184,166,0.12));
+        border: 1px solid rgba(52,211,153,0.4); color: #E2F8F0;
+        padding: 11px 14px; border-radius: 14px; margin-bottom: 14px; font-size: 0.84rem;
+      }
+      .pwa-install-banner.show { display: flex; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+      .grid-2 { grid-template-columns: 1fr; gap: 12px; margin-bottom: 14px; }
+      .card { padding: 14px; border-radius: 16px; min-width: 0; }
+      .card h3 { font-size: 0.98rem; margin-bottom: 10px; }
+      .kpi-val { font-size: 1.32rem; }
+      input, select, textarea { font-size: 16px; padding: 11px 12px; }
+      .tab-btn, .btn { touch-action: manipulation; min-height: 42px; }
+      table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 0.84rem; }
+      .mobile-bottom-nav {
+        display: flex; align-items: stretch; justify-content: space-around;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+        background: rgba(6, 26, 23, 0.96); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+        border-top: 1px solid rgba(255,255,255,0.10);
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom)) 4px;
+      }
+      .mnav-btn {
+        flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        background: transparent; border: none; color: var(--muted); padding: 6px 2px;
+        font-size: 0.68rem; font-weight: 600; cursor: pointer; touch-action: manipulation;
+        border-radius: 10px; transition: color 0.15s ease, background 0.15s ease;
+      }
+      .mnav-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .mnav-btn.active { color: #F3D078; background: rgba(212,175,55,0.10); }
+      .mobile-more-backdrop {
+        position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);
+      }
+      .mobile-more-backdrop.open { display: block; }
+      .mobile-more-sheet {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 61;
+        background: #0B241F; border-top: 1px solid rgba(255,255,255,0.14);
+        border-radius: 22px 22px 0 0;
+        padding: 14px 16px calc(20px + env(safe-area-inset-bottom)) 16px;
+        box-shadow: 0 -16px 40px rgba(0,0,0,0.55);
+      }
+      .mobile-more-sheet.open { display: block; }
+      .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.22); margin: 0 auto 14px auto; }
+      .sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .sheet-item {
+        display: flex; align-items: center; gap: 10px; padding: 13px 12px; border-radius: 14px;
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09);
+        color: var(--text); font-weight: 600; font-size: 0.88rem; text-decoration: none; cursor: pointer;
+      }
+      .sheet-item.danger { color: var(--red); border-color: rgba(251,113,133,0.3); background: rgba(251,113,133,0.10); }
+    }
+    .banner {
+      background: linear-gradient(135deg, rgba(251,191,36,0.14), rgba(212,175,55,0.10));
+      border: 1px solid rgba(251,191,36,0.45); color: #FDE68A; padding: 12px 16px;
+      border-radius: 14px; margin-bottom: 18px; display: none; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 18px; }
+    .grid-2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: 18px; }
+    .card {
+      background: var(--surface); backdrop-filter: blur(18px); border-radius: 20px; padding: 20px;
+      border: 1px solid rgba(255,255,255,0.09); box-shadow: 0 16px 38px rgba(0,0,0,0.34);
+      transition: border-color 0.18s ease;
+    }
+    .card:hover { border-color: rgba(212,175,55,0.28); }
+    .grid > .card { position: relative; overflow: hidden; }
+    .grid > .card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, var(--primary), var(--accent)); }
+    .grid > .card:nth-child(1)::before { background: linear-gradient(90deg, #FB7185, #F43F5E); }
+    .grid > .card:nth-child(2)::before { background: linear-gradient(90deg, #D4AF37, #F3D078); }
+    .grid > .card:nth-child(3)::before { background: linear-gradient(90deg, #34D399, #10B981); }
+    .grid > .card:nth-child(4)::before { background: linear-gradient(90deg, #818CF8, #6366F1); }
+    .card h3 { margin: 0 0 12px; font-size: 1.06rem; letter-spacing: -0.01em; color: #FFFFFF; }
+    .kpi-label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+    .kpi-val { font-size: 1.65rem; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; color: #FFFFFF; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.12); background: rgba(11,16,32,0.85);
+      color: var(--text); margin-bottom: 10px; font-size: 0.9rem; outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    input::placeholder, textarea::placeholder { color: #64748B; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(212,175,55,0.20); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    th { color: var(--muted); font-weight: 600; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .pill.low { background: rgba(52,211,153,0.16); color: var(--green); }
+    .pill.medium { background: rgba(251,191,36,0.16); color: var(--amber); }
+    .pill.high { background: rgba(251,113,133,0.16); color: var(--red); }
+    .chat-box { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+    .msg-u { align-self: flex-end; background: linear-gradient(135deg, #6366F1, #818CF8); padding: 9px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; color: #fff; }
+    .msg-a { align-self: flex-start; background: rgba(11,16,32,0.85); border: 1px solid rgba(255,255,255,0.09); color: var(--text); padding: 9px 14px; border-radius: 14px 14px 14px 4px; max-width: 85%; }
   </style>
 </head>
 
 <body>
+  <div class="pwa-splash" id="pwaSplash">
+    <img src="/icon-192.png" alt="PayPilot">
+    <span>PayPilot</span>
+  </div>
   <div class="app-shell">
+    <header class="mobile-header">
+      <div class="mobile-header-left">
+        <img src="/icon.svg" alt="PayPilot">
+        <div class="mobile-header-title" id="mobilePageTitle">Dashboard</div>
+      </div>
+      <div class="mobile-header-actions">
+        <button type="button" class="mhdr-btn install" id="mhdrInstallBtn">Install</button>
+        <a href="/statement.html" class="mhdr-btn">Statements</a>
+      </div>
+    </header>
     <aside class="nav">
-      <div class="nav-brand"><img src="/icon.svg" alt="PayPilot">PayPilot</div>
+      <div class="nav-brand"><img src="/icon.svg" alt="PayPilot">PayPilot <span id="webSyncBadge" style="margin-left:auto;font-size:0.68rem;padding:2px 8px;border-radius:999px;background:rgba(52,211,153,0.16);color:#34D399;-webkit-text-fill-color:#34D399;">Live</span></div>
       <div class="nav-links">
         <button class="tab-btn active" onclick="showPanel('dashboard', this)">Dashboard</button>
         <button class="tab-btn" onclick="showPanel('transactions', this)">Transactions</button>
@@ -93,6 +239,13 @@
     </aside>
 
     <div class="container">
+      <div class="pwa-install-banner" id="pwaInstallBanner">
+        <span id="pwaInstallText">Install PayPilot on your home screen for a full-screen app experience.</span>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button type="button" class="btn accent" id="pwaInstallBtn" style="padding:7px 12px;font-size:0.8rem">Install</button>
+          <button type="button" class="btn" id="pwaInstallDismiss" style="padding:7px 10px;font-size:0.8rem">✕</button>
+        </div>
+      </div>
       <div class="banner" id="profileBanner">
         <span>Your financial profile is incomplete (income, fixed expenses, or emergency fund missing). Complete it for
           accurate predictions & affordability checks.</span>
@@ -319,9 +472,33 @@
       <section id="panel-tools" class="panel">
         <div class="grid-2">
           <div class="card">
-            <h3>Receipt Scanner</h3>
+            <h3>Receipt Scanner (Camera / Photo / Text)</h3>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <button class="btn accent" type="button" onclick="startReceiptCamera()">📷 Open Camera</button>
+              <label class="btn" style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+                🖼️ Upload Photo(s)
+                <input type="file" id="rcptImage" accept="image/*" capture="environment" multiple style="display:none"
+                  onchange="uploadReceiptFile(event)">
+              </label>
+              <button class="btn" type="button" onclick="rescanLastReceipt()">↻ Re-scan</button>
+            </div>
+            <label
+              style="display:flex;align-items:center;gap:8px;font-size:0.78rem;color:var(--muted);margin-bottom:8px;cursor:pointer">
+              <input type="checkbox" id="rcptUseAi" style="width:auto;margin:0">
+              <span>Optional AI cross-check (off by default — sends bill text to external AI if enabled)</span>
+            </label>
+            <div id="rcptCamBox"
+              style="display:none;margin-bottom:10px;background:rgba(15,16,33,0.8);padding:10px;border-radius:12px">
+              <video id="rcptVideo" autoplay playsinline
+                style="width:100%;max-height:240px;border-radius:10px;background:#000"></video>
+              <canvas id="rcptCanvas" style="display:none"></canvas>
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button class="btn primary" type="button" onclick="captureReceiptPhoto()">Capture & Scan</button>
+                <button class="btn danger" type="button" onclick="stopReceiptCamera()">Close Camera</button>
+              </div>
+            </div>
             <textarea id="rcptText" rows="5"
-              placeholder="Paste receipt OCR text...&#10;Chaayos Cafe&#10;Masala Chai 140&#10;Bun Maska 110&#10;GST 12.50&#10;Total 262.50"></textarea>
+              placeholder="Or paste receipt OCR text...&#10;Chaayos Cafe&#10;Masala Chai 140&#10;Bun Maska 110&#10;GST 12.50&#10;Total 262.50"></textarea>
             <button class="btn primary" onclick="parseReceipt()">Parse Receipt</button>
             <div id="rcptReview" style="margin-top:12px"></div>
           </div>
@@ -395,7 +572,24 @@
         document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
         document.getElementById('panel-' + name).classList.add('active');
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        if (btn) btn.classList.add('active');
+        if (btn) {
+          btn.classList.add('active');
+        } else {
+          const map = { dashboard: 0, transactions: 1, sms: 2, afford: 3, ledger: 4, tools: 5, profile: 6 };
+          const dtBtn = document.querySelectorAll('.nav .tab-btn')[map[name]];
+          if (dtBtn) dtBtn.classList.add('active');
+        }
+        const titles = {
+          dashboard: 'Dashboard', transactions: 'Transactions', sms: 'SMS & Review',
+          afford: 'Can I Afford?', ledger: 'Friend Ledger', tools: 'Receipts & Tools', profile: 'Profile & Banks'
+        };
+        const mTitle = document.getElementById('mobilePageTitle');
+        if (mTitle) mTitle.textContent = titles[name] || 'PayPilot';
+        document.querySelectorAll('.mnav-btn').forEach(b => b.classList.remove('active'));
+        const activeMobile = document.querySelector(`.mnav-btn[data-panel="${name}"]`) || document.getElementById('mnavMoreBtn');
+        if (activeMobile) activeMobile.classList.add('active');
+        closeMoreSheet();
+        if (window.innerWidth <= 820) window.scrollTo({ top: 0, behavior: 'smooth' });
         if (name === 'transactions') loadTransactions();
         if (name === 'sms') loadPendingSms();
         if (name === 'afford') loadGoalsAndReminders();
@@ -478,7 +672,7 @@
           const first = el.options[0]?.outerHTML || '';
           el.innerHTML = (id === 'bCat' ? '' : first) + cats.map(c => `<option value="${c}">${c}</option>`).join('');
         });
-        document.getElementById('catList').innerHTML = cats.map(c => `<span class="pill" style="background:var(--bg)">${escHtml(c)}</span>`).join('');
+        document.getElementById('catList').innerHTML = cats.map(c => `<span class="pill" style="background:rgba(11,16,32,0.85);border:1px solid rgba(255,255,255,0.10);color:var(--text)">${escHtml(c)}</span>`).join('');
       }
 
       async function loadTransactions() {
@@ -627,32 +821,275 @@
         ).join('') || '<div style="color:var(--muted)">No due reminders.</div>';
       }
 
-      async function parseReceipt() {
-        const res = await api('/api/receipts/parse', { method: 'POST', body: JSON.stringify({ ocr_text: document.getElementById('rcptText').value }) });
-        const r = await res.json();
+      let _rcptStream = null;
+      let _lastReceipt = null;
+      let _lastReceiptFiles = null;
+
+      function _checkBadge(confMap, key, extraFlag) {
+        const c = confMap && confMap[key];
+        if (extraFlag || (c !== undefined && c < 0.75)) {
+          return ' <span class="pill high" style="margin-left:6px">check this</span>';
+        }
+        return '';
+      }
+
+      function _fmtNum(n) {
+        const v = Number(n || 0);
+        return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(2)));
+      }
+
+      function _recalcTotalTax() {
+        const taxInputs = document.querySelectorAll('.r-tax-amt');
+        let sum = 0;
+        taxInputs.forEach(el => { sum += parseFloat(el.value || 0) || 0; });
+        const el = document.getElementById('rTax');
+        if (el) el.value = _fmtNum(sum);
+      }
+
+      function _updateItemsCountLabel() {
+        const rows = document.querySelectorAll('#rItemsBody tr').length;
+        const lbl = document.getElementById('rItemsCount');
+        if (lbl) lbl.textContent = 'Items detected: ' + rows;
+      }
+
+      function addReceiptItemRow(it = { name: '', qty: 1, rate: 0, amount: 0 }) {
+        const tb = document.getElementById('rItemsBody');
+        if (!tb) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><input class="r-it-name" value="${escHtml(it.name || '')}" style="margin:0"></td>
+          <td><input class="r-it-qty" type="number" step="0.01" value="${escHtml(it.qty ?? 1)}" style="margin:0"></td>
+          <td><input class="r-it-rate" type="number" step="0.01" value="${escHtml(it.rate ?? it.amount ?? 0)}" style="margin:0"></td>
+          <td><input class="r-it-amt" type="number" step="0.01" value="${escHtml(it.amount ?? 0)}" style="margin:0"></td>
+          <td><button class="btn danger" type="button" onclick="this.closest('tr').remove();_updateItemsCountLabel()">×</button></td>`;
+        tb.appendChild(tr);
+        _updateItemsCountLabel();
+      }
+
+      function addReceiptTaxRow(t = { type: 'GST', rate: '', amount: 0 }) {
+        const tb = document.getElementById('rTaxesBody');
+        if (!tb) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><input class="r-tax-type" value="${escHtml(t.type || 'GST')}" style="margin:0"></td>
+          <td><input class="r-tax-rate" type="number" step="0.01" value="${escHtml(t.rate ?? '')}" placeholder="%" style="margin:0"></td>
+          <td><input class="r-tax-amt" type="number" step="0.01" value="${escHtml(t.amount ?? 0)}" oninput="_recalcTotalTax()" style="margin:0"></td>
+          <td><button class="btn danger" type="button" onclick="this.closest('tr').remove();_recalcTotalTax()">×</button></td>`;
+        tb.appendChild(tr);
+        _recalcTotalTax();
+      }
+
+      function renderReceiptReview(r) {
+        _lastReceipt = JSON.parse(JSON.stringify(r));
+        const conf = r.confidence || {};
+        const reasons = r.review_reasons || [];
+        const charges = r.charges || {};
+        const taxes = r.taxes || [];
+        const items = r.items || [];
+
+        const aiChoiceHtml = r.ai_cross_check ? `
+          <div style="background:rgba(255,183,3,0.14);border:1px solid var(--amber);padding:8px 10px;border-radius:10px;margin-bottom:10px;font-size:0.82rem">
+            Rules & AI disagree on total:
+            <button class="btn" type="button" onclick="document.getElementById('rTotal').value='${escHtml(r.ai_cross_check.rule_value)}'">Use Rules (₹${escHtml(r.ai_cross_check.rule_value)})</button>
+            <button class="btn" type="button" onclick="document.getElementById('rTotal').value='${escHtml(r.ai_cross_check.ai_value)}'">Use AI (₹${escHtml(r.ai_cross_check.ai_value)})</button>
+          </div>` : '';
+
         document.getElementById('rcptReview').innerHTML = `
-        <div style="background:var(--bg);padding:12px;border-radius:12px">
-          <input id="rShop" value="${r.shop_name}">
-          <input id="rTotal" type="number" value="${r.total_amount}">
-          <input id="rTax" type="number" value="${r.tax_amount}">
-          <input id="rCat" value="${r.suggested_category}">
-          <div style="font-size:0.82rem;color:var(--muted);margin-bottom:8px">Items detected: ${(r.items || []).length}</div>
-          <button class="btn primary" onclick='saveReceipt(${JSON.stringify(r)})'>Approve & Save Expense</button>
+        <div style="background:rgba(11,16,32,0.78);padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,0.10);color:var(--text)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px">
+            <span style="font-size:0.84rem;color:var(--muted)">Detected Category ${r.tax_inclusive ? '<span class="pill low">Tax Inclusive</span>' : ''}</span>
+            <span class="pill" style="background:rgba(0,122,120,0.14);color:var(--accent)">${escHtml(r.category || r.suggested_category || 'Other')}</span>
+          </div>
+          ${reasons.length ? `<div style="background:rgba(200,30,75,0.12);border:1px solid var(--red);color:#991B1B;padding:8px 10px;border-radius:10px;font-size:0.8rem;margin-bottom:10px">⚠ ${reasons.map(escHtml).join(' • ')}</div>` : ''}
+          ${aiChoiceHtml}
+
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">
+            <div><label style="font-size:0.75rem;color:var(--muted)">Shop / Merchant${_checkBadge(conf, 'merchant')}</label><input id="rShop" value="${escHtml(r.merchant || r.shop_name)}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Date${_checkBadge(conf, 'date')}</label><input id="rDate" type="date" value="${escHtml(r.date || r.bill_date)}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Time</label><input id="rTime" value="${escHtml(r.time || '')}" placeholder="HH:MM"></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
+            <div><label style="font-size:0.75rem;color:var(--muted)">GSTIN</label><input id="rGstin" value="${escHtml(r.gstin || '')}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Phone</label><input id="rPhone" value="${escHtml(r.phone || '')}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Bill / Table No</label><input id="rBillNo" value="${escHtml([r.bill_no, r.table_no ? 'Tbl ' + r.table_no : ''].filter(Boolean).join(' / '))}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Payment</label><input id="rPayMethod" value="${escHtml(r.payment_method || 'UPI')}"></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px">
+            <strong id="rItemsCount" style="font-size:0.84rem">Items detected: ${items.length}</strong>
+            <button class="btn" type="button" onclick="addReceiptItemRow()">+ Add Item</button>
+          </div>
+          <div style="overflow-x:auto;margin-bottom:10px">
+            <table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th><th></th></tr></thead><tbody id="rItemsBody"></tbody></table>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
+            <div><label style="font-size:0.75rem;color:var(--muted)">Subtotal (₹)</label><input id="rSub" type="number" step="0.01" value="${escHtml(r.subtotal ?? '')}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Discount (₹)</label><input id="rDisc" type="number" step="0.01" value="${escHtml(r.discounts ?? 0)}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Charges (₹)</label><input id="rChg" type="number" step="0.01" value="${escHtml(((charges.service_charge || 0) + (charges.delivery || 0) + (charges.packing || 0)).toFixed(2))}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Round Off (₹)</label><input id="rRnd" type="number" step="0.01" value="${escHtml(r.round_off ?? 0)}"></div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 4px">
+            <strong style="font-size:0.84rem">Taxes${_checkBadge(conf, 'total_tax')}</strong>
+            <button class="btn" type="button" onclick="addReceiptTaxRow()">+ Add Tax</button>
+          </div>
+          <table><thead><tr><th>Tax Type</th><th>Rate %</th><th>Amount (₹)</th><th></th></tr></thead><tbody id="rTaxesBody"></tbody></table>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">
+            <div><label style="font-size:0.75rem;color:var(--muted)">Total Tax (Read-Only ₹)</label><input id="rTax" type="number" step="0.01" value="${escHtml(r.total_tax ?? r.tax_amount ?? 0)}" readonly></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Grand Total (₹)${_checkBadge(conf, 'grand_total', r.needs_review)}</label><input id="rTotal" type="number" step="0.01" value="${escHtml(r.grand_total ?? r.total_amount ?? 0)}"></div>
+            <div><label style="font-size:0.75rem;color:var(--muted)">Category</label><input id="rCat" value="${escHtml(r.category || r.suggested_category || 'Other')}"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn primary" onclick="saveReceipt(_lastReceipt)">Approve & Save Expense</button>
+            <button class="btn" type="button" onclick="const el=document.getElementById('rRawOcrBox'); el.style.display=el.style.display==='none'?'block':'none';">Show raw OCR text</button>
+          </div>
+          <pre id="rRawOcrBox" style="display:none;margin-top:10px;background:rgba(11,16,32,0.85);border:1px solid rgba(255,255,255,0.10);color:var(--text);padding:10px;border-radius:10px;font-size:0.78rem;white-space:pre-wrap">${escHtml(r.raw_text || r.ocr_text || '')}</pre>
         </div>`;
+
+        items.forEach(it => addReceiptItemRow(it));
+        taxes.forEach(t => addReceiptTaxRow(t));
+        if (taxes.length) _recalcTotalTax();
+      }
+
+      async function startReceiptCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          alert('Live camera is not supported in this browser. Please use "Upload Photo(s)" instead.');
+          return;
+        }
+        try {
+          _rcptStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          const video = document.getElementById('rcptVideo');
+          video.srcObject = _rcptStream;
+          document.getElementById('rcptCamBox').style.display = 'block';
+        } catch (err) {
+          alert('Could not access camera (' + (err.message || 'permission denied') + '). You can use "Upload Photo(s)" instead.');
+        }
+      }
+
+      function stopReceiptCamera() {
+        if (_rcptStream) {
+          _rcptStream.getTracks().forEach(t => t.stop());
+          _rcptStream = null;
+        }
+        document.getElementById('rcptCamBox').style.display = 'none';
+      }
+
+      async function captureReceiptPhoto() {
+        const video = document.getElementById('rcptVideo');
+        const canvas = document.getElementById('rcptCanvas');
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        stopReceiptCamera();
+        canvas.toBlob((blob) => {
+          if (blob) scanReceiptImages([{ blob, name: 'camera_receipt.jpg' }]);
+        }, 'image/jpeg', 0.92);
+      }
+
+      function uploadReceiptFile(e) {
+        const files = Array.from(e.target.files || []).map(f => ({ blob: f, name: f.name }));
+        if (files.length) scanReceiptImages(files);
+        e.target.value = '';
+      }
+
+      function rescanLastReceipt() {
+        if (_lastReceiptFiles && _lastReceiptFiles.length) {
+          scanReceiptImages(_lastReceiptFiles);
+        } else if (document.getElementById('rcptText').value.trim()) {
+          parseReceipt();
+        }
+      }
+
+      async function scanReceiptImages(fileList) {
+        _lastReceiptFiles = fileList;
+        document.getElementById('rcptReview').innerHTML = '<div style="color:var(--accent)">Scanning receipt image(s) with on-device OCR...</div>';
+        const fd = new FormData();
+        fileList.forEach(item => fd.append('files', item.blob, item.name || 'receipt.jpg'));
+        fd.append('use_ai', document.getElementById('rcptUseAi')?.checked ? 'true' : 'false');
+        const res = await fetch('/api/receipts/scan-image', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token },
+          body: fd
+        });
+        if (res.status === 401) { localStorage.clear(); window.location.href = '/login.html'; return; }
+        const data = await res.json();
+        if (!res.ok) {
+          document.getElementById('rcptReview').innerHTML = `<div style="color:var(--red)">${escHtml(data.detail || 'Failed to scan receipt image')}</div>`;
+          return;
+        }
+        if (data.ocr_text) document.getElementById('rcptText').value = data.ocr_text;
+        renderReceiptReview(data);
+      }
+
+      async function parseReceipt() {
+        _lastReceiptFiles = null;
+        const useAi = Boolean(document.getElementById('rcptUseAi')?.checked);
+        const res = await api('/api/receipts/parse', {
+          method: 'POST',
+          body: JSON.stringify({ ocr_text: document.getElementById('rcptText').value, use_ai: useAi })
+        });
+        const r = await res.json();
+        renderReceiptReview(r);
       }
 
       async function saveReceipt(r) {
-        await api('/api/receipts/save', {
+        const items = [];
+        document.querySelectorAll('#rItemsBody tr').forEach(tr => {
+          const name = tr.querySelector('.r-it-name')?.value.trim();
+          const amt = parseFloat(tr.querySelector('.r-it-amt')?.value || 0);
+          if (name && amt > 0) {
+            items.push({
+              name,
+              qty: parseFloat(tr.querySelector('.r-it-qty')?.value || 1) || 1,
+              rate: parseFloat(tr.querySelector('.r-it-rate')?.value || amt) || amt,
+              amount: amt,
+            });
+          }
+        });
+        const taxes = [];
+        document.querySelectorAll('#rTaxesBody tr').forEach(tr => {
+          const type = tr.querySelector('.r-tax-type')?.value.trim() || 'GST';
+          const amt = parseFloat(tr.querySelector('.r-tax-amt')?.value || 0);
+          const rate = tr.querySelector('.r-tax-rate')?.value;
+          if (amt > 0) taxes.push({ type, rate: rate ? parseFloat(rate) : null, amount: amt });
+        });
+
+        const shop = document.getElementById('rShop').value.trim();
+        const total = parseFloat(document.getElementById('rTotal').value);
+        const tax = parseFloat(document.getElementById('rTax').value || 0);
+        const cat = document.getElementById('rCat').value.trim();
+        const billDate = document.getElementById('rDate')?.value || r.date || r.bill_date;
+        const payMethod = document.getElementById('rPayMethod')?.value.trim() || r.payment_method || 'UPI';
+
+        const corrections = [];
+        if (r) {
+          if (String(r.merchant || r.shop_name || '') !== shop) corrections.push({ field_name: 'merchant', original_value: r.merchant || r.shop_name, corrected_value: shop });
+          if (Number(r.grand_total ?? r.total_amount ?? 0) !== total) corrections.push({ field_name: 'grand_total', original_value: r.grand_total ?? r.total_amount, corrected_value: total });
+          if (String(r.category || r.suggested_category || '') !== cat) corrections.push({ field_name: 'category', original_value: r.category || r.suggested_category, corrected_value: cat });
+        }
+
+        const res = await api('/api/receipts/save', {
           method: 'POST',
           body: JSON.stringify({
-            shop_name: document.getElementById('rShop').value,
-            total_amount: parseFloat(document.getElementById('rTotal').value),
-            tax_amount: parseFloat(document.getElementById('rTax').value || 0),
-            bill_date: r.bill_date,
-            items: r.items || [],
-            category: document.getElementById('rCat').value
+            shop_name: shop,
+            total_amount: total,
+            tax_amount: tax,
+            bill_date: billDate,
+            items,
+            taxes,
+            category: cat,
+            payment_method: payMethod,
+            corrections,
           })
         });
+        if (!res.ok) {
+          alert('Could not save receipt. Please check merchant and total amount (> 0).');
+          return;
+        }
         document.getElementById('rcptReview').innerHTML = '<div style="color:var(--green)">Receipt saved as transaction!</div>';
         loadDashboard();
       }
@@ -696,16 +1133,31 @@
       }
 
       async function saveProfile() {
-        const val = (id) => { const v = document.getElementById(id).value; return v === '' ? null : parseFloat(v); };
-        await api('/api/profile/finance', {
-          method: 'PUT',
-          body: JSON.stringify({
-            monthly_income: val('pIncome'), fixed_expenses: val('pFixed'),
-            emergency_fund: val('pSavings'), monthly_budget: val('pBudget'), savings_goal: val('pGoal')
-          })
-        });
-        loadDashboard();
-        alert('Financial profile updated.');
+        const val = (id) => {
+          const v = document.getElementById(id).value.trim();
+          if (v === '') return null;
+          const n = parseFloat(v);
+          return Number.isFinite(n) ? n : null;
+        };
+        try {
+          const res = await api('/api/profile/finance', {
+            method: 'PUT',
+            body: JSON.stringify({
+              monthly_income: val('pIncome'), fixed_expenses: val('pFixed'),
+              emergency_fund: val('pSavings'), monthly_budget: val('pBudget'), savings_goal: val('pGoal')
+            })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            alert(err.detail ? JSON.stringify(err.detail) : 'Could not save profile. Please check your numbers.');
+            return;
+          }
+          await loadProfile();
+          loadDashboard();
+          alert('Financial profile updated.');
+        } catch (e) {
+          alert('Cannot reach server at localhost:8000. Please make sure the backend server is running.');
+        }
       }
 
       async function loadBanks() {
@@ -862,7 +1314,195 @@
       }
 
       loadDashboard(); loadCategories(); loadChatHistory();
+
+      (function initRealtimeSync() {
+        let ws = null;
+        let retryMs = 1000;
+        let fallbackTimer = null;
+        let refreshDebounce = null;
+        const badge = document.getElementById('webSyncBadge');
+
+        function setSyncBadge(text, ok) {
+          if (!badge) return;
+          badge.textContent = text;
+          badge.style.background = ok ? 'rgba(52,211,153,0.16)' : 'rgba(251,191,36,0.16)';
+          badge.style.color = ok ? '#34D399' : '#FBBF24';
+          badge.style.webkitTextFillColor = ok ? '#34D399' : '#FBBF24';
+        }
+
+        function refreshActiveViews(entity) {
+          clearTimeout(refreshDebounce);
+          refreshDebounce = setTimeout(() => {
+            loadDashboard();
+            if (entity === 'category' || entity === 'category_rule') loadCategories();
+            const activePanel = document.querySelector('.panel.active')?.id || '';
+            if (activePanel === 'panel-transactions' && typeof loadTransactions === 'function') loadTransactions();
+            if (activePanel === 'panel-sms' && typeof loadPendingSms === 'function') loadPendingSms();
+            if (activePanel === 'panel-afford' && typeof loadGoalsAndReminders === 'function') loadGoalsAndReminders();
+            if (activePanel === 'panel-ledger' && typeof loadLedger === 'function') loadLedger();
+            if (activePanel === 'panel-tools' && typeof loadBudgets === 'function') loadBudgets();
+            if (activePanel === 'panel-profile') {
+              if (typeof loadProfile === 'function') loadProfile();
+              if (typeof loadBanks === 'function') loadBanks();
+            }
+          }, 150);
+        }
+
+        function startFallbackPolling() {
+          if (fallbackTimer) return;
+          fallbackTimer = setInterval(() => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+              refreshActiveViews(null);
+            }
+          }, 30000);
+        }
+
+        function connectWs() {
+          if (!token) return;
+          const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const wsUrl = `${proto}//${window.location.host}/ws/events?token=${encodeURIComponent(token)}`;
+          try {
+            ws = new WebSocket(wsUrl);
+          } catch (_) {
+            setSyncBadge('Polling 30s', false);
+            startFallbackPolling();
+            return;
+          }
+          ws.onopen = () => {
+            retryMs = 1000;
+            setSyncBadge('Live', true);
+          };
+          ws.onmessage = (evt) => {
+            try {
+              const msg = JSON.parse(evt.data);
+              if (msg && msg.entity) refreshActiveViews(msg.entity);
+            } catch (_) {}
+          };
+          ws.onclose = () => {
+            setSyncBadge('Reconnecting...', false);
+            startFallbackPolling();
+            setTimeout(connectWs, retryMs);
+            retryMs = Math.min(retryMs * 2, 30000);
+          };
+          ws.onerror = () => {
+            try { ws.close(); } catch (_) {}
+          };
+        }
+
+        setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            try { ws.send('ping'); } catch (_) {}
+          }
+        }, 25000);
+
+        startFallbackPolling();
+        connectWs();
+      })();
+
+      function toggleMoreSheet() {
+        document.getElementById('mobileMoreBackdrop').classList.toggle('open');
+        document.getElementById('mobileMoreSheet').classList.toggle('open');
+      }
+      function closeMoreSheet() {
+        document.getElementById('mobileMoreBackdrop')?.classList.remove('open');
+        document.getElementById('mobileMoreSheet')?.classList.remove('open');
+      }
+
+      // Splash screen fade-out when launched in standalone PWA mode
+      (function initPwaSplashAndInstall() {
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const splash = document.getElementById('pwaSplash');
+        if (splash && isStandalone) {
+          splash.classList.add('show');
+          setTimeout(() => {
+            splash.classList.add('hide');
+            setTimeout(() => splash.classList.remove('show', 'hide'), 320);
+          }, 320);
+        }
+        if (isStandalone) return;
+
+        let deferredPrompt = null;
+        const banner = document.getElementById('pwaInstallBanner');
+        const installBtn = document.getElementById('pwaInstallBtn');
+        const mhdrInstallBtn = document.getElementById('mhdrInstallBtn');
+        const sheetInstallBtn = document.getElementById('sheetInstallBtn');
+        const dismissBtn = document.getElementById('pwaInstallDismiss');
+
+        async function triggerInstall() {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          banner?.classList.remove('show');
+          if (mhdrInstallBtn) mhdrInstallBtn.style.display = 'none';
+          if (sheetInstallBtn) sheetInstallBtn.style.display = 'none';
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredPrompt = e;
+          if (!sessionStorage.getItem('pp_install_dismissed')) banner?.classList.add('show');
+          if (mhdrInstallBtn) mhdrInstallBtn.style.display = 'inline-block';
+          if (sheetInstallBtn) sheetInstallBtn.style.display = 'flex';
+        });
+
+        installBtn?.addEventListener('click', triggerInstall);
+        mhdrInstallBtn?.addEventListener('click', triggerInstall);
+        sheetInstallBtn?.addEventListener('click', () => { closeMoreSheet(); triggerInstall(); });
+        dismissBtn?.addEventListener('click', () => {
+          sessionStorage.setItem('pp_install_dismissed', '1');
+          banner?.classList.remove('show');
+        });
+
+        // iOS Safari Add-to-Home-Screen hint
+        const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        const isSafari = /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
+        if (isIos && isSafari && !sessionStorage.getItem('pp_install_dismissed')) {
+          const txt = document.getElementById('pwaInstallText');
+          if (txt) txt.textContent = 'To install on iPhone: tap Share (⎋) then "Add to Home Screen".';
+          if (installBtn) installBtn.style.display = 'none';
+          banner?.classList.add('show');
+        }
+      })();
     </script>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mnav-btn active" data-panel="dashboard" onclick="showPanel('dashboard')">
+      <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="mnav-btn" data-panel="transactions" onclick="showPanel('transactions')">
+      <svg viewBox="0 0 24 24"><path d="M7 10h14l-4-4m0 12H3l4 4"/></svg>
+      <span>Txns</span>
+    </button>
+    <button type="button" class="mnav-btn" data-panel="afford" onclick="showPanel('afford')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 12h6M11 12l4 5"/></svg>
+      <span>Afford</span>
+    </button>
+    <button type="button" class="mnav-btn" data-panel="tools" onclick="showPanel('tools')">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <span>Tools</span>
+    </button>
+    <button type="button" class="mnav-btn" id="mnavMoreBtn" onclick="toggleMoreSheet()">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
+
+  <!-- Mobile More Drawer -->
+  <div class="mobile-more-backdrop" id="mobileMoreBackdrop" onclick="closeMoreSheet()"></div>
+  <div class="mobile-more-sheet" id="mobileMoreSheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-grid">
+      <button type="button" class="sheet-item" onclick="showPanel('sms')">💬 SMS & Review</button>
+      <button type="button" class="sheet-item" onclick="showPanel('ledger')">👥 Friend Ledger</button>
+      <button type="button" class="sheet-item" onclick="showPanel('profile')">🏦 Profile & Banks</button>
+      <a href="/statement.html" class="sheet-item">📄 Statements</a>
+      <button type="button" class="sheet-item" id="sheetInstallBtn" style="display:none">📲 Install App</button>
+      <button type="button" class="sheet-item danger" onclick="logout()">🚪 Logout</button>
+    </div>
   </div>
 </body>
 

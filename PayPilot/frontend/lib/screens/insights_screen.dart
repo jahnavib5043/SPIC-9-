@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'affordability_screen.dart';
 import 'friend_ledger_screen.dart';
 import 'prediction_screen.dart';
+import 'receipt_scanner_screen.dart';
 import 'savings_tips_screen.dart';
 import 'sms_review_screen.dart';
 
@@ -50,6 +51,13 @@ class InsightsScreen extends StatelessWidget {
               title: 'SMS Pending Review',
               subtitle: 'Confirm or reject parsed bank alerts',
               target: const SmsReviewScreen(),
+            ),
+            _tile(
+              context,
+              icon: Icons.document_scanner_rounded,
+              title: 'Receipt Scanner',
+              subtitle: 'Parse bills, GST/CGST/SGST & items',
+              target: const ReceiptScannerScreen(),
             ),
           ],
         ),

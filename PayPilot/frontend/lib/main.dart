@@ -22,15 +22,46 @@ class PayPilotApp extends StatelessWidget {
     final baseTheme = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xFF1E1E2F),
+      scaffoldBackgroundColor: const Color(0xFF061A17),
       colorScheme: const ColorScheme.dark(
-        primary: Color(0xFF6C63FF),
-        secondary: Color(0xFF00F2FE),
-        surface: Color(0xFF27293D),
+        primary: Color(0xFFD4AF37),
+        onPrimary: Color(0xFF0B1020),
+        secondary: Color(0xFF34D399),
+        onSecondary: Color(0xFF061A17),
+        surface: Color(0xFF0B241F),
+        onSurface: Color(0xFFF8FAFC),
       ),
       cardTheme: CardTheme(
-        color: const Color(0xFF27293D),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        color: const Color(0xFF0B241F),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.white.withOpacity(0.09)),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFFD4AF37),
+          foregroundColor: const Color(0xFF0B1020),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: const Color(0xD90B1020),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
+        ),
       ),
     );
 
@@ -38,7 +69,7 @@ class PayPilotApp extends StatelessWidget {
       title: 'PayPilot',
       debugShowCheckedModeBanner: false,
       theme: baseTheme.copyWith(
-        textTheme: GoogleFonts.outfitTextTheme(baseTheme.textTheme),
+        textTheme: GoogleFonts.plusJakartaSansTextTheme(baseTheme.textTheme),
       ),
       home: const SplashScreen(),
     );

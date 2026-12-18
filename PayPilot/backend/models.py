@@ -40,6 +40,11 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     transactions = relationship(
         "Transaction", back_populates="user", cascade="all, delete-orphan"
@@ -83,6 +88,11 @@ class Receipt(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="receipts")
 
@@ -124,6 +134,11 @@ class Transaction(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="transactions")
 
@@ -147,6 +162,11 @@ class BankAccount(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="bank_accounts")
 
@@ -165,6 +185,8 @@ class MerchantCategoryRule(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="category_rules")
 
@@ -181,6 +203,11 @@ class UserCategory(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
 
 class SmsTransactionQueue(Base):
@@ -215,6 +242,11 @@ class SmsTransactionQueue(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="sms_queue")
 
@@ -233,6 +265,11 @@ class Budget(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="budgets")
 
@@ -253,6 +290,11 @@ class AffordabilityGoal(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="affordability_goals")
 
@@ -271,6 +313,11 @@ class AffordabilityReminder(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
     user = relationship("User", back_populates="affordability_reminders")
 
@@ -346,6 +393,11 @@ class LedgerPerson(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
 
 class LedgerRule(Base):
@@ -368,4 +420,61 @@ class LedgerRule(Base):
     split_percent: Mapped[float] = mapped_column(Float, default=50.0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+
+
+class ReceiptCorrection(Base):
+    __tablename__ = "receipt_corrections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    receipt_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    merchant: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    field_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    original_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    corrected_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), nullable=False
+    )
+
+
+class SyncEvent(Base):
+    __tablename__ = "sync_events"
+    __table_args__ = (Index("idx_sync_user_id", "user_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    entity: Mapped[str] = mapped_column(String(40), nullable=False)
+    record_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+
+
+class IdempotencyRecord(Base):
+    __tablename__ = "idempotency_records"
+    __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_user_idem_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    entity: Mapped[str] = mapped_column(String(40), nullable=False)
+    record_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    response_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
     )
