@@ -10,8 +10,8 @@ import 'insights_screen.dart';
 import 'prediction_screen.dart';
 import 'profile_screen.dart';
 import 'receipt_scanner_screen.dart';
+import 'safety_center_screen.dart';
 import 'savings_tips_screen.dart';
-import 'sms_review_screen.dart';
 import 'transactions_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -49,11 +49,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.sms_rounded, color: Color(0xFFF3D078)),
-                title: const Text('SMS & Review'),
+                leading: const Icon(Icons.shield_rounded, color: Color(0xFF34D399)),
+                title: const Text('Safety Center'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsReviewScreen()));
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SafetyCenterScreen()));
                 },
               ),
               ListTile(
@@ -166,6 +166,7 @@ class _HomeTab extends StatefulWidget {
 
 class _HomeTabState extends State<_HomeTab> {
   Map<String, dynamic>? _dash;
+  Map<String, dynamic>? _safety;
   bool _loading = true;
   int _lastSyncGen = -1;
   ApiService? _api;
@@ -196,8 +197,18 @@ class _HomeTabState extends State<_HomeTab> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final data = await context.read<ApiService>().getDashboard();
-      if (mounted) setState(() => _dash = data);
+      final api = context.read<ApiService>();
+      final data = await api.getDashboard();
+      Map<String, dynamic>? safety;
+      try {
+        safety = await api.getSafetySummary();
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _dash = data;
+          _safety = safety;
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -213,13 +224,8 @@ class _HomeTabState extends State<_HomeTab> {
         backgroundColor: Colors.transparent,
         actions: [
           const Padding(
-            padding: EdgeInsets.only(right: 6),
+            padding: EdgeInsets.only(right: 10),
             child: Center(child: SyncStatusChip()),
-          ),
-          IconButton(
-            icon: const Icon(Icons.sms_rounded),
-            tooltip: 'SMS Review',
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsReviewScreen())),
           ),
         ],
       ),
@@ -246,6 +252,20 @@ class _HomeTabState extends State<_HomeTab> {
                     return ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
+                        if (_safety != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ActionChip(
+                              avatar: const Icon(Icons.shield_rounded, size: 18, color: Color(0xFFF3D078)),
+                              label: Text(
+                                _safety!['risk']?['status'] == 'NEED_MORE_INFO'
+                                    ? 'Safety Risk: NEED_MORE_INFO'
+                                    : 'Safety Risk: ${_safety!['risk']?['level'] ?? 'Low'} (${_safety!['risk']?['score'] ?? 0}/100)',
+                              ),
+                              backgroundColor: const Color(0xFF0B241F),
+                              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SafetyCenterScreen())),
+                            ),
+                          ),
                         if (_dash!['profile_incomplete'] == true)
                           Card(
                             color: Colors.amber.withOpacity(0.18),

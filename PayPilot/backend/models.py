@@ -478,3 +478,62 @@ class IdempotencyRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, nullable=False
     )
+
+
+class SafetySettings(Base):
+    __tablename__ = "safety_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    target_months: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
+    essential_categories: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    monthly_essentials_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    emergency_pot_balance: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    emergency_mode: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    emergency_mode_activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+
+class RiskSnapshot(Base):
+    __tablename__ = "risk_snapshots"
+    __table_args__ = (
+        UniqueConstraint("user_id", "snapshot_date", name="uq_risk_user_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    snapshot_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    level: Mapped[str] = mapped_column(String(20), nullable=False)
+    runway_months: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    factors_json: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+
+
+class SafetyAlert(Base):
+    __tablename__ = "safety_alerts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "trigger_key", "alert_date", name="uq_alert_user_trigger_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    trigger_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    alert_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )

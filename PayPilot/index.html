@@ -199,8 +199,17 @@
     th { color: var(--muted); font-weight: 600; }
     .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
     .pill.low { background: rgba(52,211,153,0.16); color: var(--green); }
-    .pill.medium { background: rgba(251,191,36,0.16); color: var(--amber); }
-    .pill.high { background: rgba(251,113,133,0.16); color: var(--red); }
+    .pill.medium, .pill.moderate { background: rgba(251,191,36,0.16); color: var(--amber); }
+    .pill.high { background: rgba(249,115,22,0.18); color: #FB923C; }
+    .pill.critical { background: rgba(251,113,133,0.18); color: var(--red); }
+    .risk-chip { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; cursor: pointer; border: 1px solid rgba(255,255,255,0.12); background: rgba(11,36,31,0.9); color: var(--text); margin-bottom: 14px; }
+    .progress-track { width: 100%; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 8px 0; }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+    .sc-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sc-tab-btn { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); color: var(--muted); padding: 8px 16px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 0.86rem; }
+    .sc-tab-btn.active { background: rgba(212,175,55,0.18); color: #F3D078; border-color: rgba(212,175,55,0.45); }
+    .sc-subpanel { display: none; }
+    .sc-subpanel.active { display: block; }
     .chat-box { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
     .msg-u { align-self: flex-end; background: linear-gradient(135deg, #6366F1, #818CF8); padding: 9px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; color: #fff; }
     .msg-a { align-self: flex-start; background: rgba(11,16,32,0.85); border: 1px solid rgba(255,255,255,0.09); color: var(--text); padding: 9px 14px; border-radius: 14px 14px 14px 4px; max-width: 85%; }
@@ -219,6 +228,7 @@
         <div class="mobile-header-title" id="mobilePageTitle">Dashboard</div>
       </div>
       <div class="mobile-header-actions">
+        <button type="button" class="mhdr-btn" onclick="showPanel('safety')">🛡️ Safety</button>
         <button type="button" class="mhdr-btn install" id="mhdrInstallBtn">Install</button>
         <a href="/statement.html" class="mhdr-btn">Statements</a>
       </div>
@@ -228,10 +238,10 @@
       <div class="nav-links">
         <button class="tab-btn active" onclick="showPanel('dashboard', this)">Dashboard</button>
         <button class="tab-btn" onclick="showPanel('transactions', this)">Transactions</button>
-        <button class="tab-btn" onclick="showPanel('sms', this)">SMS & Review</button>
         <button class="tab-btn" onclick="showPanel('afford', this)">Can I Afford?</button>
         <button class="tab-btn" onclick="showPanel('ledger', this)">Friend Ledger</button>
         <button class="tab-btn" onclick="showPanel('tools', this)">Receipts & Tools</button>
+        <button class="tab-btn" onclick="showPanel('safety', this)">Safety Center</button>
         <button class="tab-btn" onclick="showPanel('profile', this)">Profile & Banks</button>
         <a href="/statement.html" class="tab-btn">Statements</a>
         <button class="btn danger" onclick="logout()">Logout</button>
@@ -255,6 +265,11 @@
 
       <!-- DASHBOARD -->
       <section id="panel-dashboard" class="panel active">
+        <button type="button" class="risk-chip" id="homeRiskChip" onclick="showPanel('safety')">
+          <span>🛡️ Safety Risk:</span>
+          <span class="pill moderate" id="homeRiskBadge">Checking...</span>
+          <span style="color:var(--muted);font-weight:500" id="homeRunwayChip"></span>
+        </button>
         <div class="grid">
           <div class="card">
             <div class="kpi-label">This Month Spending</div>
@@ -371,30 +386,6 @@
                 <tbody id="txList"></tbody>
               </table>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SMS & REVIEW -->
-      <section id="panel-sms" class="panel">
-        <div class="grid-2">
-          <div class="card">
-            <h3>SMS Bank Message Simulator</h3>
-            <div id="smsModelBadge" style="margin-bottom:8px"></div>
-            <p style="font-size:0.82rem;color:var(--muted)" id="smsPolicyText"></p>
-            <input type="text" id="smsSender" placeholder="Sender ID (e.g. AX-HDFCBK-S, SBIINB)">
-            <textarea id="smsMsg" rows="4"
-              placeholder="Rs.450.00 debited from A/c XX1234 on 30-09-26 to swiggy@ybl. UPI Ref 627384910234. Avl Bal Rs 18,400.00."></textarea>
-            <div style="display:flex;gap:8px">
-              <button class="btn primary" onclick="processSms()">Process & Save</button>
-              <button class="btn" onclick="previewSms()">Preview Parse</button>
-            </div>
-            <pre id="smsResult"
-              style="background:var(--bg);padding:10px;border-radius:10px;font-size:0.8rem;overflow:auto;margin-top:10px"></pre>
-          </div>
-          <div class="card">
-            <h3>Pending SMS Review Queue</h3>
-            <div id="smsPendingList"></div>
           </div>
         </div>
       </section>
@@ -520,6 +511,109 @@
         </div>
       </section>
 
+      <!-- SAFETY CENTER -->
+      <section id="panel-safety" class="panel">
+        <div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+          <div>
+            <h3 style="margin-bottom:2px">🛡️ Safety Center</h3>
+            <div style="font-size:0.8rem;color:var(--muted)" id="scDisclaimer">This is a suggestion based on your PayPilot data, not financial advice.</div>
+          </div>
+          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600">
+            <input type="checkbox" id="scEmModeToggle" style="width:auto;margin:0" onchange="toggleEmergencyMode(this.checked)">
+            <span>Emergency Mode</span>
+            <span class="pill low" id="scEmModeBadge">OFF</span>
+          </label>
+        </div>
+
+        <div id="scNeedInfoBox" class="banner" style="display:none">
+          <span id="scNeedInfoText">NEED_MORE_INFO: Complete income, fixed expenses, and savings in Profile.</span>
+          <button class="btn primary" onclick="showPanel('profile')">Complete Profile</button>
+        </div>
+
+        <div class="sc-tabs">
+          <button type="button" class="sc-tab-btn active" onclick="showSafetySubtab('overview', this)">1. Risk &amp; Pot</button>
+          <button type="button" class="sc-tab-btn" onclick="showSafetySubtab('forecast', this)">2. Forecast &amp; Alerts</button>
+          <button type="button" class="sc-tab-btn" onclick="showSafetySubtab('emergency', this)">3. Emergency Tools</button>
+        </div>
+
+        <div id="sc-sub-overview" class="sc-subpanel active">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Financial Risk Score</h3>
+              <div style="display:flex;align-items:center;gap:14px;margin-bottom:8px">
+                <div class="kpi-val" id="scRiskScore">—/100</div>
+                <span class="pill moderate" id="scRiskLevel">NEED_MORE_INFO</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="scRiskBar" style="width:0%;background:var(--amber)"></div></div>
+              <div id="scRiskReasons" style="font-size:0.84rem;color:var(--muted);margin-top:8px"></div>
+              <h4 style="margin:12px 0 6px;font-size:0.9rem">How to Lower Your Risk</h4>
+              <div id="scHowToLower" style="font-size:0.83rem;color:var(--muted)"></div>
+            </div>
+
+            <div class="card">
+              <h3>Emergency Runway &amp; Pot</h3>
+              <div class="kpi-val" id="scRunwayVal">0.0 mo (0 days)</div>
+              <div style="font-size:0.84rem;color:var(--muted);margin:4px 0 8px" id="scFundMeta">Target: ₹0 | Gap: ₹0</div>
+              <div class="progress-track"><div class="progress-fill" id="scFundBar" style="width:0%;background:var(--green)"></div></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <input type="number" id="scPotAmt" placeholder="Pot Amount (₹)" style="flex:1;min-width:120px;margin:0">
+                <button class="btn accent" onclick="contributePot()">+ Add</button>
+                <select id="scWithdrawReason" style="min-width:110px;margin:0">
+                  <option value="Medical">Medical</option>
+                  <option value="Job loss">Job loss</option>
+                  <option value="Urgent travel">Urgent travel</option>
+                  <option value="Other">Other</option>
+                </select>
+                <button class="btn danger" onclick="withdrawPot()">Withdraw</button>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                <input type="number" id="scTargetMonths" min="3" max="12" placeholder="Target months (3-12)" style="flex:1;margin:0">
+                <button class="btn" onclick="saveSafetySettings()">Save Target</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="sc-sub-forecast" class="sc-subpanel">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Monthly Spending Prediction</h3>
+              <div id="scForecastSummary" style="font-size:0.86rem;color:var(--muted);margin-bottom:8px">Loading...</div>
+              <canvas id="scForecastChart" height="170"></canvas>
+              <details style="margin-top:10px;font-size:0.82rem;color:var(--muted)">
+                <summary style="cursor:pointer;color:var(--accent-soft);font-weight:600">How was this calculated?</summary>
+                <div id="scForecastMethod" style="margin-top:6px"></div>
+              </details>
+            </div>
+
+            <div class="card">
+              <h3>90-Day Risk Trend &amp; Alerts</h3>
+              <canvas id="scRiskHistChart" height="130"></canvas>
+              <div id="scAlertsList" style="margin-top:10px;max-height:190px;overflow-y:auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="sc-sub-emergency" class="sc-subpanel">
+          <div class="grid-2">
+            <div class="card">
+              <h3>Emergency Plan</h3>
+              <div id="scEmergencyPlanBox" style="font-size:0.84rem;color:var(--muted)">Loading...</div>
+            </div>
+
+            <div class="card">
+              <h3>I Need Cash Now</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input type="number" id="scNeedAmt" placeholder="Amount needed (₹)" style="flex:1;margin:0">
+                <input type="number" id="scNeedDays" value="7" min="1" placeholder="Days" style="width:95px;margin:0">
+                <button class="btn primary" onclick="calcNeedCash()">Calculate</button>
+              </div>
+              <div id="scNeedCashResult" style="margin-top:10px;font-size:0.84rem;color:var(--muted)"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- PROFILE & BANKS -->
       <section id="panel-profile" class="panel">
         <div class="grid-2">
@@ -575,13 +669,13 @@
         if (btn) {
           btn.classList.add('active');
         } else {
-          const map = { dashboard: 0, transactions: 1, sms: 2, afford: 3, ledger: 4, tools: 5, profile: 6 };
+          const map = { dashboard: 0, transactions: 1, afford: 2, ledger: 3, tools: 4, safety: 5, profile: 6 };
           const dtBtn = document.querySelectorAll('.nav .tab-btn')[map[name]];
           if (dtBtn) dtBtn.classList.add('active');
         }
         const titles = {
-          dashboard: 'Dashboard', transactions: 'Transactions', sms: 'SMS & Review',
-          afford: 'Can I Afford?', ledger: 'Friend Ledger', tools: 'Receipts & Tools', profile: 'Profile & Banks'
+          dashboard: 'Dashboard', transactions: 'Transactions',
+          afford: 'Can I Afford?', ledger: 'Friend Ledger', tools: 'Receipts & Tools', safety: 'Safety Center', profile: 'Profile & Banks'
         };
         const mTitle = document.getElementById('mobilePageTitle');
         if (mTitle) mTitle.textContent = titles[name] || 'PayPilot';
@@ -591,15 +685,16 @@
         closeMoreSheet();
         if (window.innerWidth <= 820) window.scrollTo({ top: 0, behavior: 'smooth' });
         if (name === 'transactions') loadTransactions();
-        if (name === 'sms') loadPendingSms();
         if (name === 'afford') loadGoalsAndReminders();
         if (name === 'ledger') loadLedger();
         if (name === 'tools') loadBudgets();
+        if (name === 'safety') loadSafetyCenter();
         if (name === 'profile') { loadProfile(); loadBanks(); }
       }
 
       async function loadDashboard() {
         const [dRes, pRes, tRes] = await Promise.all([api('/dashboard'), api('/prediction'), api('/savings-tips')]);
+        api('/api/safety/summary').then(r => r.json()).then(updateHomeRiskChip).catch(() => {});
         const d = await dRes.json(), p = await pRes.json(), tips = await tRes.json();
         document.getElementById('profileBanner').style.display = d.profile_incomplete ? 'flex' : 'none';
         document.getElementById('dSpend').textContent = inr(d.this_month_spending);
@@ -1337,10 +1432,10 @@
             if (entity === 'category' || entity === 'category_rule') loadCategories();
             const activePanel = document.querySelector('.panel.active')?.id || '';
             if (activePanel === 'panel-transactions' && typeof loadTransactions === 'function') loadTransactions();
-            if (activePanel === 'panel-sms' && typeof loadPendingSms === 'function') loadPendingSms();
             if (activePanel === 'panel-afford' && typeof loadGoalsAndReminders === 'function') loadGoalsAndReminders();
             if (activePanel === 'panel-ledger' && typeof loadLedger === 'function') loadLedger();
             if (activePanel === 'panel-tools' && typeof loadBudgets === 'function') loadBudgets();
+            if (activePanel === 'panel-safety' && typeof loadSafetyCenter === 'function') loadSafetyCenter();
             if (activePanel === 'panel-profile') {
               if (typeof loadProfile === 'function') loadProfile();
               if (typeof loadBanks === 'function') loadBanks();
@@ -1406,6 +1501,212 @@
       function closeMoreSheet() {
         document.getElementById('mobileMoreBackdrop')?.classList.remove('open');
         document.getElementById('mobileMoreSheet')?.classList.remove('open');
+      }
+
+      let scForecastChartObj = null, scRiskHistChartObj = null;
+
+      function showSafetySubtab(tab, btn) {
+        document.querySelectorAll('.sc-subpanel').forEach(p => p.classList.remove('active'));
+        document.getElementById('sc-sub-' + tab)?.classList.add('active');
+        document.querySelectorAll('.sc-tab-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+      }
+
+      function _riskClass(level) {
+        const l = String(level || 'moderate').toLowerCase();
+        if (l === 'low') return 'low';
+        if (l === 'high') return 'high';
+        if (l === 'critical') return 'critical';
+        return 'moderate';
+      }
+
+      function updateHomeRiskChip(summary) {
+        const badge = document.getElementById('homeRiskBadge');
+        const runway = document.getElementById('homeRunwayChip');
+        if (!badge || !summary) return;
+        const r = summary.risk || {};
+        if (r.status === 'NEED_MORE_INFO') {
+          badge.className = 'pill moderate';
+          badge.textContent = 'NEED_MORE_INFO';
+          if (runway) runway.textContent = 'Complete Profile →';
+          return;
+        }
+        badge.className = 'pill ' + _riskClass(r.level);
+        badge.textContent = `${r.level || 'Low'} (${r.score ?? 0}/100)`;
+        if (runway && summary.runway) {
+          runway.textContent = `Runway ${summary.runway.runway_months} mo`;
+        }
+      }
+
+      async function loadSafetyCenter() {
+        const [sumRes, histRes, planRes] = await Promise.all([
+          api('/api/safety/summary'),
+          api('/api/safety/risk/history?days=90'),
+          api('/api/safety/emergency-plan'),
+        ]);
+        const s = await sumRes.json();
+        const h = await histRes.json();
+        const p = await planRes.json();
+        updateHomeRiskChip(s);
+
+        const rw = s.runway || {};
+        const rk = s.risk || {};
+        const fc = s.forecast || {};
+
+        const toggle = document.getElementById('scEmModeToggle');
+        const emBadge = document.getElementById('scEmModeBadge');
+        if (toggle) toggle.checked = !!rw.emergency_mode;
+        if (emBadge) {
+          emBadge.textContent = rw.emergency_mode ? 'ON' : 'OFF';
+          emBadge.className = 'pill ' + (rw.emergency_mode ? 'critical' : 'low');
+        }
+
+        const needBox = document.getElementById('scNeedInfoBox');
+        if (rk.status === 'NEED_MORE_INFO') {
+          needBox.style.display = 'flex';
+          document.getElementById('scNeedInfoText').textContent =
+            'NEED_MORE_INFO: Missing ' + (rk.missing_fields || []).join(', ') + '. Fill them in Profile to compute Risk Score.';
+          document.getElementById('scRiskScore').textContent = '—/100';
+          document.getElementById('scRiskLevel').textContent = 'NEED_MORE_INFO';
+          document.getElementById('scRiskLevel').className = 'pill moderate';
+          document.getElementById('scRiskReasons').innerHTML = escHtml(rk.explanation || '');
+          document.getElementById('scHowToLower').innerHTML = '';
+        } else {
+          needBox.style.display = 'none';
+          document.getElementById('scRiskScore').textContent = `${rk.score}/100`;
+          const lvlEl = document.getElementById('scRiskLevel');
+          lvlEl.textContent = rk.level;
+          lvlEl.className = 'pill ' + _riskClass(rk.level);
+          const barColors = { low: '#34D399', moderate: '#FBBF24', high: '#FB923C', critical: '#FB7185' };
+          const bar = document.getElementById('scRiskBar');
+          bar.style.width = `${Math.min(100, rk.score || 0)}%`;
+          bar.style.background = barColors[_riskClass(rk.level)] || '#FBBF24';
+
+          document.getElementById('scRiskReasons').innerHTML = (rk.factors || [])
+            .filter(f => f.points > 0)
+            .slice(0, 4)
+            .map(f => `<div>• <strong>${escHtml(f.label)}</strong> (+${f.points}/${f.max_points} pts): ${escHtml(f.reason)}</div>`)
+            .join('') || '<div>All risk factors are within safe thresholds.</div>';
+
+          document.getElementById('scHowToLower').innerHTML = (rk.how_to_lower_risk || [])
+            .slice(0, 4)
+            .map(x => `<div>• <strong>-${x.points_gainable} pts</strong>: ${escHtml(x.action)}</div>`)
+            .join('') || '<div>No immediate risk-reduction actions needed.</div>';
+        }
+
+        document.getElementById('scRunwayVal').textContent = `${rw.runway_months ?? 0} mo (${rw.runway_days ?? 0} days)`;
+        document.getElementById('scFundMeta').textContent =
+          `Pot: ${inr(rw.emergency_pot)} | Target (${rw.target_months}m): ${inr(rw.emergency_fund_target)} (${rw.emergency_fund_progress_pct}%) | Gap: ${inr(rw.emergency_fund_gap)}`;
+        document.getElementById('scFundBar').style.width = `${Math.min(100, rw.emergency_fund_progress_pct || 0)}%`;
+        const tmInput = document.getElementById('scTargetMonths');
+        if (tmInput && document.activeElement !== tmInput) {
+          tmInput.value = rw.target_months || 6;
+        }
+
+        const me = fc.month_end || { low: 0, expected: 0, high: 0 };
+        document.getElementById('scForecastSummary').innerHTML =
+          `Month-end: <strong>${inr(me.expected)}</strong> (80% range: ${inr(me.low)} – ${inr(me.high)})` +
+          (fc.monthly_budget ? ` | Budget: <strong>${inr(fc.monthly_budget)}</strong> (Exceed prob: ${Math.round((fc.budget_exceed_probability || 0) * 100)}%)` : '') +
+          (fc.low_balance_date ? ` | Low-balance date: <strong>${escHtml(fc.low_balance_date)}</strong>` : '');
+        document.getElementById('scForecastMethod').innerHTML =
+          `Model: <strong>${escHtml(fc.model_used)}</strong> | MAE: ${inr(fc.mae)} | MAPE: ${fc.mape}%<br>${escHtml(fc.confidence_note || '')}<br><em>${escHtml(fc.disclaimer || '')}</em>`;
+
+        if (scForecastChartObj) scForecastChartObj.destroy();
+        const fCtx = document.getElementById('scForecastChart');
+        if (fCtx) {
+          scForecastChartObj = new Chart(fCtx, {
+            type: 'bar',
+            data: {
+              labels: ['Low (10%)', 'Expected', 'High (90%)', 'Budget'],
+              datasets: [{
+                data: [me.low, me.expected, me.high, fc.monthly_budget || 0],
+                backgroundColor: ['#34D399', '#D4AF37', '#FB923C', '#6366F1'],
+              }],
+            },
+            options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { color: '#94A3B8' } }, x: { ticks: { color: '#94A3B8' } } } },
+          });
+        }
+
+        if (scRiskHistChartObj) scRiskHistChartObj.destroy();
+        const hCtx = document.getElementById('scRiskHistChart');
+        const hist = h.history || [];
+        if (hCtx) {
+          scRiskHistChartObj = new Chart(hCtx, {
+            type: 'line',
+            data: {
+              labels: hist.map(x => x.date),
+              datasets: [{ label: 'Risk Score', data: hist.map(x => x.score), borderColor: '#F3D078', tension: 0.25 }],
+            },
+            options: { plugins: { legend: { display: false } }, scales: { y: { min: 0, max: 100, ticks: { color: '#94A3B8' } }, x: { ticks: { color: '#94A3B8' } } } },
+          });
+        }
+
+        document.getElementById('scAlertsList').innerHTML = (s.alerts || []).map(a => `
+          <div style="padding:8px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;justify-content:space-between;gap:8px;align-items:center">
+            <div>
+              <span class="pill ${_riskClass(a.severity)}">${escHtml(a.severity.toUpperCase())}</span>
+              <strong style="margin-left:6px;font-size:0.84rem">${escHtml(a.title)}</strong>
+              <div style="font-size:0.78rem;color:var(--muted)">${escHtml(a.message)}</div>
+            </div>
+            ${a.is_read ? '<span style="font-size:0.72rem;color:var(--muted)">Read</span>' : `<button class="btn" style="padding:4px 8px;font-size:0.74rem" onclick="markAlertRead(${a.id})">Mark read</button>`}
+          </div>
+        `).join('') || '<div style="font-size:0.82rem;color:var(--muted)">No alerts triggered.</div>';
+
+        const cutsHtml = (p.non_essential_cuts || []).map(c =>
+          `<div>• ${escHtml(c.category)}: 50% saves ${inr(c.save_50_pct)} | 100% saves ${inr(c.save_100_pct)}</div>`
+        ).join('') || '<div>No non-essential category spend detected.</div>';
+        const billsHtml = (p.upcoming_bills || []).slice(0, 5).map(b =>
+          `<div>• ${escHtml(b.due_date)} — ${escHtml(b.merchant)} (${inr(b.amount)}) ${b.is_essential ? '[Essential]' : (b.is_pausable_subscription ? '[Pausable Sub]' : '')}</div>`
+        ).join('') || '<div>No unpaid recurring bills detected.</div>';
+        document.getElementById('scEmergencyPlanBox').innerHTML = `
+          <div>Daily Limit: <strong>${inr(p.daily_spending_limit)}/day</strong> | Essentials Budget: <strong>${inr(p.essentials_only_monthly_budget)}/mo</strong></div>
+          <div>Runway: ${p.runway_before_cuts} mo → <strong>${p.runway_after_50_pct_cuts} mo</strong> (50% cuts) / <strong>${p.runway_after_100_pct_cuts} mo</strong> (100% cuts)</div>
+          <div style="margin-top:8px"><strong>Non-Essential Cuts (Essentials Protected):</strong>${cutsHtml}</div>
+          <div style="margin-top:8px"><strong>Upcoming Bills (Essential First):</strong>${billsHtml}</div>
+          <div style="margin-top:8px"><strong>Savings Goals &amp; Non-Essential Budgets:</strong> Paused during Emergency Mode</div>`;
+      }
+
+      async function saveSafetySettings() {
+        const tm = Number(document.getElementById('scTargetMonths').value || 6);
+        await api('/api/safety/settings', { method: 'PUT', body: JSON.stringify({ target_months: tm }) });
+        loadSafetyCenter();
+      }
+      async function contributePot() {
+        const amt = Number(document.getElementById('scPotAmt').value || 0);
+        if (amt <= 0) return;
+        await api('/api/safety/pot/contribute', { method: 'POST', body: JSON.stringify({ amount: amt }) });
+        document.getElementById('scPotAmt').value = '';
+        loadSafetyCenter();
+      }
+      async function withdrawPot() {
+        const amt = Number(document.getElementById('scPotAmt').value || 0);
+        const reason = document.getElementById('scWithdrawReason').value;
+        if (amt <= 0) return;
+        if (!confirm(`Confirm withdrawal of ${inr(amt)} from Emergency Pot for "${reason}"?`)) return;
+        const res = await api('/api/safety/pot/withdraw', { method: 'POST', body: JSON.stringify({ amount: amt, reason, confirmed: true }) });
+        if (!res.ok) { const err = await res.json(); alert(err.detail || 'Withdrawal failed'); return; }
+        document.getElementById('scPotAmt').value = '';
+        loadSafetyCenter();
+      }
+      async function toggleEmergencyMode(enabled) {
+        await api('/api/safety/emergency-mode', { method: 'POST', body: JSON.stringify({ enabled }) });
+        loadSafetyCenter();
+      }
+      async function markAlertRead(id) {
+        await api(`/api/safety/alerts/${id}/read`, { method: 'POST' });
+        loadSafetyCenter();
+      }
+      async function calcNeedCash() {
+        const amount = Number(document.getElementById('scNeedAmt').value || 0);
+        const deadline_days = Number(document.getElementById('scNeedDays').value || 7);
+        if (amount <= 0) return;
+        const res = await api('/api/safety/need-cash', { method: 'POST', body: JSON.stringify({ amount, deadline_days }) });
+        const d = await res.json();
+        document.getElementById('scNeedCashResult').innerHTML =
+          `<div style="margin-bottom:6px;color:var(--accent-soft)">${escHtml(d.deadline_summary || '')}</div>` +
+          (d.sources_in_order || []).map(s => `<div>• <strong>${escHtml(s.source)}</strong>: ${inr(s.allocated)} (of ${inr(s.available)})</div>`).join('') +
+          `<div style="margin-top:6px"><strong>Remaining Shortfall: ${inr(d.remaining_shortfall)}</strong></div>` +
+          `<div style="margin-top:6px">${(d.neutral_next_steps || []).map(n => `<div>– ${escHtml(n)}</div>`).join('')}</div>`;
       }
 
       // Splash screen fade-out when launched in standalone PWA mode
@@ -1496,7 +1797,7 @@
   <div class="mobile-more-sheet" id="mobileMoreSheet">
     <div class="sheet-handle"></div>
     <div class="sheet-grid">
-      <button type="button" class="sheet-item" onclick="showPanel('sms')">💬 SMS & Review</button>
+      <button type="button" class="sheet-item" onclick="showPanel('safety')">🛡️ Safety Center</button>
       <button type="button" class="sheet-item" onclick="showPanel('ledger')">👥 Friend Ledger</button>
       <button type="button" class="sheet-item" onclick="showPanel('profile')">🏦 Profile & Banks</button>
       <a href="/statement.html" class="sheet-item">📄 Statements</a>

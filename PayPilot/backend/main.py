@@ -3,7 +3,7 @@ import io
 import os
 from collections import defaultdict
 from contextlib import asynccontextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import (
     Depends,
@@ -74,6 +74,8 @@ from models import (
     LedgerRule,
     MerchantCategoryRule,
     Receipt,
+    RiskSnapshot,
+    SafetyAlert,
     SmsTransactionQueue,
     Transaction,
     User,
@@ -112,6 +114,20 @@ from modules.sms_reader import (
     process_and_store_sms,
     reject_sms_item,
 )
+from modules.safety_center import (
+    compute_emergency_plan,
+    compute_need_cash_now,
+    compute_risk_score,
+    compute_runway_and_fund,
+    contribute_to_pot,
+    evaluate_and_create_alerts,
+    get_or_create_safety_settings,
+    toggle_emergency_mode,
+    update_safety_settings,
+    withdraw_from_pot,
+)
+from modules.safety_config import SAFETY_DISCLAIMER
+from modules.safety_forecast import compute_monthly_forecast
 from schemas import (
     AffordabilityCheckIn,
     AffordabilityGoalCreate,
@@ -122,13 +138,18 @@ from schemas import (
     CategoryCreate,
     CategoryRuleCreate,
     ChatRequest,
+    EmergencyModeToggle,
     FinanceProfileUpdate,
     LedgerBulkTagIn,
     LedgerPersonCreate,
     LedgerPersonUpdate,
     LedgerRuleCreate,
+    NeedCashIn,
+    PotContributeIn,
+    PotWithdrawIn,
     ReceiptParseIn,
     ReceiptSaveIn,
+    SafetySettingsUpdate,
     SmsBatchIn,
     SmsConfirmIn,
     SmsMessageIn,
@@ -2001,4 +2022,237 @@ async def websocket_events(websocket: WebSocket, token: str | None = Query(defau
         event_bus.disconnect(user_id, websocket)
     except Exception:
         event_bus.disconnect(user_id, websocket)
+
+
+# --- Safety Center ---
+@app.get("/api/safety/settings")
+def get_safety_settings(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = get_or_create_safety_settings(db, current_user.id)
+    rf = compute_runway_and_fund(db, current_user, row)
+    return {
+        "target_months": row.target_months,
+        "essential_categories": rf["essential_categories"],
+        "monthly_essentials_override": row.monthly_essentials_override,
+        "emergency_pot_balance": rf["emergency_pot"],
+        "emergency_mode": rf["emergency_mode"],
+        "emergency_mode_activated_at": rf["emergency_mode_activated_at"],
+        "disclaimer": SAFETY_DISCLAIMER,
+    }
+
+
+@app.put("/api/safety/settings")
+def put_safety_settings(
+    payload: SafetySettingsUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = update_safety_settings(
+        db,
+        current_user.id,
+        target_months=payload.target_months,
+        essential_categories=payload.essential_categories,
+        monthly_essentials_override=payload.monthly_essentials_override,
+    )
+    rf = compute_runway_and_fund(db, current_user, row)
+    event_bus.publish_from_sync(current_user.id, "safety", row.id, "upsert")
+    return {
+        "target_months": row.target_months,
+        "essential_categories": rf["essential_categories"],
+        "monthly_essentials_override": row.monthly_essentials_override,
+        "emergency_pot_balance": rf["emergency_pot"],
+        "emergency_mode": rf["emergency_mode"],
+        "disclaimer": SAFETY_DISCLAIMER,
+    }
+
+
+@app.get("/api/forecast/monthly")
+def get_monthly_forecast(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    settings = get_or_create_safety_settings(db, current_user.id)
+    rf = compute_runway_and_fund(db, current_user, settings)
+    return compute_monthly_forecast(
+        db,
+        current_user,
+        my_cash=rf["my_cash"],
+        monthly_essentials=rf["monthly_essentials"],
+    )
+
+
+@app.get("/api/safety/summary")
+def get_safety_summary(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    settings = get_or_create_safety_settings(db, current_user.id)
+    rf = compute_runway_and_fund(db, current_user, settings)
+    forecast = compute_monthly_forecast(
+        db,
+        current_user,
+        my_cash=rf["my_cash"],
+        monthly_essentials=rf["monthly_essentials"],
+    )
+    risk = compute_risk_score(db, current_user, settings, forecast=forecast)
+    alerts = evaluate_and_create_alerts(db, current_user, rf, risk, forecast)
+    return {
+        "status": risk["status"],
+        "runway": rf,
+        "risk": risk,
+        "forecast": forecast,
+        "alerts": alerts,
+        "unread_alerts": sum(1 for a in alerts if not a["is_read"]),
+        "disclaimer": SAFETY_DISCLAIMER,
+    }
+
+
+@app.get("/api/safety/risk/history")
+def get_safety_risk_history(
+    days: int = Query(default=90, ge=7, le=365),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cutoff = date.today() - timedelta(days=days)
+    rows = (
+        db.query(RiskSnapshot)
+        .filter(
+            RiskSnapshot.user_id == current_user.id,
+            RiskSnapshot.snapshot_date >= cutoff,
+        )
+        .order_by(RiskSnapshot.snapshot_date.asc())
+        .all()
+    )
+    return {
+        "days": days,
+        "history": [
+            {
+                "date": r.snapshot_date.isoformat(),
+                "score": r.score,
+                "level": r.level,
+                "runway_months": r.runway_months,
+            }
+            for r in rows
+        ],
+        "disclaimer": SAFETY_DISCLAIMER,
+    }
+
+
+@app.post("/api/safety/emergency-mode")
+def post_emergency_mode(
+    payload: EmergencyModeToggle,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = toggle_emergency_mode(db, current_user, payload.enabled)
+    event_bus.publish_from_sync(current_user.id, "safety", row.id, "upsert")
+    return compute_emergency_plan(db, current_user, row)
+
+
+@app.get("/api/safety/emergency-plan")
+def get_emergency_plan(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = get_or_create_safety_settings(db, current_user.id)
+    return compute_emergency_plan(db, current_user, row)
+
+
+@app.post("/api/safety/need-cash")
+def post_need_cash(
+    payload: NeedCashIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return compute_need_cash_now(db, current_user, payload.amount, payload.deadline_days)
+
+
+@app.post("/api/safety/pot/contribute")
+def post_pot_contribute(
+    payload: PotContributeIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        row = contribute_to_pot(db, current_user, payload.amount)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    event_bus.publish_from_sync(current_user.id, "safety", row.id, "upsert")
+    return compute_runway_and_fund(db, current_user, row)
+
+
+@app.post("/api/safety/pot/withdraw")
+def post_pot_withdraw(
+    payload: PotWithdrawIn,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        row, tx = withdraw_from_pot(
+            db,
+            current_user,
+            payload.amount,
+            payload.reason,
+            payload.confirmed,
+            notes=payload.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    record_sync_event(db, current_user.id, "transaction", tx.id, "upsert")
+    event_bus.publish_from_sync(current_user.id, "safety", row.id, "upsert")
+    return {
+        "runway": compute_runway_and_fund(db, current_user, row),
+        "transaction_id": tx.id,
+        "category": tx.category,
+        "disclaimer": SAFETY_DISCLAIMER,
+    }
+
+
+@app.get("/api/safety/alerts")
+def get_safety_alerts(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(SafetyAlert)
+        .filter(SafetyAlert.user_id == current_user.id)
+        .order_by(SafetyAlert.alert_date.desc(), SafetyAlert.id.desc())
+        .limit(50)
+        .all()
+    )
+    return {
+        "alerts": [
+            {
+                "id": a.id,
+                "trigger_key": a.trigger_key,
+                "alert_date": a.alert_date.isoformat(),
+                "severity": a.severity,
+                "title": a.title,
+                "message": a.message,
+                "is_read": a.is_read,
+            }
+            for a in rows
+        ],
+        "unread_count": sum(1 for a in rows if not a.is_read),
+    }
+
+
+@app.post("/api/safety/alerts/{alert_id}/read")
+def mark_safety_alert_read(
+    alert_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = (
+        db.query(SafetyAlert)
+        .filter(SafetyAlert.id == alert_id, SafetyAlert.user_id == current_user.id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Alert not found.")
+    row.is_read = True
+    db.commit()
+    return {"id": row.id, "is_read": True}
 

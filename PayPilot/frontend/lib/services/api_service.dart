@@ -816,4 +816,74 @@ class ApiService extends ChangeNotifier with WidgetsBindingObserver {
       body: jsonEncode(payload),
     );
   }
+
+  // --- Safety Center ---
+  Future<Map<String, dynamic>> getSafetySummary() async {
+    final res = await http.get(Uri.parse('$_baseUrl/api/safety/summary'), headers: _headers);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getSafetyRiskHistory({int days = 90}) async {
+    final res = await http.get(Uri.parse('$_baseUrl/api/safety/risk/history?days=$days'), headers: _headers);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getEmergencyPlan() async {
+    final res = await http.get(Uri.parse('$_baseUrl/api/safety/emergency-plan'), headers: _headers);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> toggleEmergencyMode(bool enabled) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/api/safety/emergency-mode'),
+      headers: _headers,
+      body: jsonEncode({'enabled': enabled}),
+    );
+    notifyListeners();
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> updateSafetySettings({int? targetMonths}) async {
+    final res = await http.put(
+      Uri.parse('$_baseUrl/api/safety/settings'),
+      headers: _headers,
+      body: jsonEncode({'if_target': null, if (targetMonths != null) 'target_months': targetMonths}),
+    );
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> contributeEmergencyPot(double amount) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/api/safety/pot/contribute'),
+      headers: _headers,
+      body: jsonEncode({'amount': amount}),
+    );
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> withdrawEmergencyPot(double amount, String reason) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/api/safety/pot/withdraw'),
+      headers: _headers,
+      body: jsonEncode({'amount': amount, 'reason': reason, 'confirmed': true}),
+    );
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200) {
+      throw Exception(data['detail'] ?? 'Withdrawal failed');
+    }
+    return data;
+  }
+
+  Future<Map<String, dynamic>> calculateNeedCash(double amount, int deadlineDays) async {
+    final res = await http.post(
+      Uri.parse('$_baseUrl/api/safety/need-cash'),
+      headers: _headers,
+      body: jsonEncode({'amount': amount, 'deadline_days': deadlineDays}),
+    );
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
+
+  Future<void> markSafetyAlertRead(int id) async {
+    await http.post(Uri.parse('$_baseUrl/api/safety/alerts/$id/read'), headers: _headers);
+  }
 }

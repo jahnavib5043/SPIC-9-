@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy.orm import Session
 
 from ai_analytics import EXPENSE_FILTER, format_inr, get_profile_completeness
-from models import AffordabilityGoal, AffordabilityReminder, Transaction, User
+from models import AffordabilityGoal, AffordabilityReminder, SafetySettings, Transaction, User
 from modules.ai_client import ai_client
 from modules.friend_ledger import effective_user_expense
 
@@ -306,7 +306,9 @@ def evaluate_affordability(db: Session, user: User, query: str) -> dict:
 
     income = float(user.monthly_income or 0.0)
     fixed = float(user.fixed_expenses or 0.0)
-    savings = float(user.emergency_fund or 0.0)
+    safety_row = db.query(SafetySettings).filter(SafetySettings.user_id == user.id).first()
+    locked_pot = float(safety_row.emergency_pot_balance or 0.0) if safety_row else 0.0
+    savings = round(max(0.0, float(user.emergency_fund or 0.0) - locked_pot), 2)
     avg_spend = _compute_avg_monthly_spending(db, user.id, today)
     upcoming_bills = _compute_upcoming_bills(db, user.id, today)
 

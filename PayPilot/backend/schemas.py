@@ -269,3 +269,30 @@ class LedgerRuleCreate(BaseModel):
     owner_type: Literal["PERSON", "SHARED"] = "PERSON"
     split_percent: float = Field(50.0, ge=0, le=100)
     apply_to_existing: bool = False
+
+
+# --- Safety Center ---
+class SafetySettingsUpdate(BaseModel):
+    target_months: int | None = Field(None, ge=3, le=12)
+    essential_categories: list[str] | None = None
+    monthly_essentials_override: float | None = Field(None, ge=0)
+
+
+class EmergencyModeToggle(BaseModel):
+    enabled: bool
+
+
+class NeedCashIn(BaseModel):
+    amount: float = Field(..., gt=0)
+    deadline_days: int = Field(7, ge=1, le=365)
+
+
+class PotContributeIn(BaseModel):
+    amount: float = Field(..., gt=0)
+
+
+class PotWithdrawIn(BaseModel):
+    amount: float = Field(..., gt=0)
+    reason: Literal["Medical", "Job loss", "Urgent travel", "Other"]
+    confirmed: bool = True
+    notes: str | None = Field(None, max_length=250)
