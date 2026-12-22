@@ -116,6 +116,9 @@ jobs:
     name: 📋 Final Test Suite Summary
     runs-on: ubuntu-latest
     needs: [selenium-tests, appium-tests, security-assessment, load-tests]
+    environment:
+      name: PayPilot Web App
+      url: http://localhost:8000
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -139,6 +142,8 @@ jobs:
         run: |
           {
             echo "## 📋 PayPilot Final Test Suite Summary"
+            echo ""
+            echo "**PayPilot Web App Link:** http://localhost:8000"
             echo ""
             echo "| # | Suite | Test Cases | Status |"
             echo "|---|---|---:|---|"
