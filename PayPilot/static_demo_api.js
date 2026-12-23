@@ -4,7 +4,7 @@
   if (!isStaticHost || customApi) return;
 
   const origFetch = window.fetch.bind(window);
-  const KEY = 'paypilot_static_db_v1';
+  const KEY = 'paypilot_static_db_v2';
 
   function defaultState() {
     const today = new Date();
@@ -18,17 +18,28 @@
       profile: { monthly_income: 85000, fixed_expenses: 22000, emergency_fund: 110000, monthly_budget: 48000, savings_goal: 20000 },
       categories: ['Food', 'Bills', 'Travel', 'Shopping', 'Entertainment', 'Medical', 'Education', 'Rent', 'EMI', 'Other'],
       budgets: [
-        { id: 1, category: 'Food', limit_amount: 9000 },
-        { id: 2, category: 'Shopping', limit_amount: 6000 },
-        { id: 3, category: 'Bills', limit_amount: 5000 },
+        { id: 1, category: 'Food', limit_amount: 9000, spent: 480, status: 'OK' },
+        { id: 2, category: 'Shopping', limit_amount: 6000, spent: 2450, status: 'OK' },
+        { id: 3, category: 'Bills', limit_amount: 5000, spent: 1499, status: 'OK' },
       ],
       banks: [{ id: 1, bank_name: 'HDFC Bank', account_number_mask: 'XX4321', balance: 110000 }],
       transactions: [
-        { id: 1, transaction_date: iso(d0), merchant: 'Swiggy', category: 'Food', tx_type: 'DEBIT', amount: 480, payment_method: 'UPI', notes: 'Lunch' },
-        { id: 2, transaction_date: iso(d2), merchant: 'Airtel Fiber', category: 'Bills', tx_type: 'DEBIT', amount: 1499, payment_method: 'UPI', notes: 'Broadband' },
-        { id: 3, transaction_date: iso(d4), merchant: 'Amazon India', category: 'Shopping', tx_type: 'DEBIT', amount: 2450, payment_method: 'Card', notes: 'Accessories' },
-        { id: 4, transaction_date: iso(d6), merchant: 'Apollo Pharmacy', category: 'Medical', tx_type: 'DEBIT', amount: 890, payment_method: 'UPI', notes: 'Medicine' },
-        { id: 5, transaction_date: iso(d9), merchant: 'Employer Payroll', category: 'Other', tx_type: 'CREDIT', amount: 85000, payment_method: 'Bank Transfer', notes: 'Salary' },
+        { id: 1, transaction_date: iso(d0), merchant: 'Swiggy', category: 'Food', tx_type: 'DEBIT', amount: 480, payment_method: 'UPI', notes: 'Lunch', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 2, transaction_date: iso(d2), merchant: 'Airtel Fiber', category: 'Bills', tx_type: 'DEBIT', amount: 1499, payment_method: 'UPI', notes: 'Broadband', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 3, transaction_date: iso(d4), merchant: 'Amazon India', category: 'Shopping', tx_type: 'DEBIT', amount: 2450, payment_method: 'Card', notes: 'Accessories', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 4, transaction_date: iso(d6), merchant: 'Apollo Pharmacy', category: 'Medical', tx_type: 'DEBIT', amount: 890, payment_method: 'UPI', notes: 'Medicine', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 5, transaction_date: iso(d6), merchant: 'Dinner Split with Rohan', category: 'Food', tx_type: 'DEBIT', amount: 1200, payment_method: 'UPI', notes: '50/50 split', owner_type: 'SHARED', ledger_person_id: 1, split_percent: 50 },
+        { id: 6, transaction_date: iso(d9), merchant: 'Employer Payroll', category: 'Other', tx_type: 'CREDIT', amount: 85000, payment_method: 'Bank Transfer', notes: 'Salary', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+      ],
+      people: [
+        { id: 1, name: 'Rohan', opening_balance: 5000, opening_date: iso(d9), total_credits: 0, total_debits: 600, balance: 4400, overdraft_warning: null },
+        { id: 2, name: 'Ananya', opening_balance: 2500, opening_date: iso(d9), total_credits: 0, total_debits: 0, balance: 2500, overdraft_warning: null },
+      ],
+      goals: [
+        { id: 1, item_name: 'Emergency Laptop Upgrade', target_amount: 45000, saved_amount: 15000, target_months: 3, status: 'ACTIVE' },
+      ],
+      reminders: [
+        { id: 1, item_name: 'Review Monthly Budget', price: 48000, remind_at: iso(d0), status: 'PENDING' },
       ],
       safety: {
         target_months: 6,
@@ -37,12 +48,10 @@
         emergency_mode: false,
       },
       alerts: [
-        { id: 1, trigger_key: 'fund_below_50pct', alert_date: iso(d0), severity: 'moderate', title: 'Emergency Fund Below 50% of Target', message: 'Build your emergency pot steadily toward your 6-month target.', is_read: false }
+        { id: 1, trigger_key: 'fund_below_50pct', alert_date: iso(d0), severity: 'moderate', title: 'Emergency Fund Below 50% of Target', message: 'Build your emergency pot steadily toward your 6-month target.', is_read: false },
       ],
       chat: [{ role: 'assistant', message: 'Hi! You are running PayPilot in GitHub Pages interactive mode (saved in your browser).' }],
-      people: [],
-      goals: [],
-      nextId: 10,
+      nextId: 20,
     };
   }
 
@@ -66,7 +75,8 @@
     const essSpend = st.transactions.filter(t => t.tx_type !== 'CREDIT' && essSet.has((t.category || '').toLowerCase())).reduce((s, t) => s + Number(t.amount || 0), 0);
     const monthlyEss = Math.max(1, Number(st.profile.fixed_expenses || 0) + essSpend);
     const pot = Number(st.safety.emergency_pot_balance || 0);
-    const cash = Number(st.profile.emergency_fund || 0);
+    const peopleBal = (st.people || []).reduce((s, p) => s + Number(p.balance || 0), 0);
+    const cash = Math.max(0, Number(st.profile.emergency_fund || 0) - peopleBal);
     const avail = cash + pot;
     const runwayM = Number((avail / monthlyEss).toFixed(2));
     const target = Number((st.safety.target_months * monthlyEss).toFixed(2));
@@ -108,7 +118,6 @@
     const method = (init.method || 'GET').toUpperCase();
     const body = init.body ? (() => { try { return JSON.parse(init.body); } catch (_) { return {}; } })() : {};
 
-    // Static assets pass through
     if (/\.(html|js|css|svg|png|json)$/i.test(path) || path === '/') {
       return origFetch(input, init);
     }
@@ -138,7 +147,14 @@
     if (path === '/savings-tips') {
       return jsonResp({ tips: [{ tip: 'Keep trimming non-essential Shopping by 15% to boost your Emergency Pot.' }] });
     }
-    if (path === '/api/categories') return jsonResp({ categories: st.categories });
+    if (path === '/api/categories') {
+      if (method === 'POST' && body.name) {
+        if (!st.categories.includes(body.name)) st.categories.push(body.name);
+        save(st);
+        return jsonResp({ categories: st.categories }, 201);
+      }
+      return jsonResp({ categories: st.categories });
+    }
     if (path === '/transactions') {
       if (method === 'GET') return jsonResp(st.transactions);
       if (method === 'POST') {
@@ -147,6 +163,12 @@
         save(st);
         return jsonResp(tx, 201);
       }
+    }
+    if (path.startsWith('/transactions/') && method === 'PUT') {
+      const id = Number(path.split('/').pop());
+      st.transactions = st.transactions.map(t => t.id === id ? { ...t, ...body } : t);
+      save(st);
+      return jsonResp({ ok: true });
     }
     if (path.startsWith('/transactions/') && method === 'DELETE') {
       const id = Number(path.split('/').pop());
@@ -164,7 +186,12 @@
     }
     if (path === '/budgets') {
       if (method === 'GET') return jsonResp(st.budgets);
-      if (method === 'POST') { const b = { id: st.nextId++, ...body }; st.budgets.push(b); save(st); return jsonResp(b, 201); }
+      if (method === 'POST') {
+        const b = { id: st.nextId++, category: body.category, limit_amount: Number(body.limit_amount || 0), spent: 0, status: 'OK' };
+        st.budgets.push(b);
+        save(st);
+        return jsonResp(b, 201);
+      }
     }
     if (path === '/chat/history') return jsonResp(st.chat);
     if (path === '/chat' && method === 'POST') {
@@ -172,6 +199,18 @@
       st.chat.push({ role: 'user', message: body.message || '' }, { role: 'assistant', message: reply });
       save(st);
       return jsonResp({ reply });
+    }
+    if (path === '/api/receipts/parse' && method === 'POST') {
+      const txt = body.ocr_text || '';
+      const m = txt.match(/(\d+(?:\.\d{1,2})?)/g);
+      const total = m ? Number(m[m.length - 1]) : 250;
+      return jsonResp({ merchant: (txt.split('\n')[0] || 'Receipt Store').trim(), grand_total: total, total_amount: total, date: new Date().toISOString().slice(0, 10), category: 'Food', items: [], taxes: [], confidence: { merchant: 0.85, grand_total: 0.9 }, raw_text: txt });
+    }
+    if (path === '/api/receipts/save' && method === 'POST') {
+      const tx = { id: st.nextId++, transaction_date: body.bill_date || new Date().toISOString().slice(0, 10), merchant: body.shop_name || 'Receipt', category: body.category || 'Food', tx_type: 'DEBIT', amount: Number(body.total_amount || 0), payment_method: body.payment_method || 'UPI' };
+      st.transactions.unshift(tx);
+      save(st);
+      return jsonResp(tx, 201);
     }
     if (path === '/api/safety/summary') return jsonResp(computeSafety(st));
     if (path === '/api/safety/risk/history') {
@@ -240,10 +279,32 @@
     if (path === '/api/affordability/check' && method === 'POST') {
       return jsonResp({ verdict: 'YES_NOW', explanation: 'Preview check complete. This is a suggestion, not financial advice.', numbers: {} });
     }
-    if (path === '/api/affordability/goals') return jsonResp(st.goals);
-    if (path === '/api/affordability/reminders/due') return jsonResp([]);
-    if (path === '/api/ledger/summary') return jsonResp({ bank_balance: st.profile.emergency_fund, total_people_balance: 0, user_own_money: st.profile.emergency_fund, difference: 0, reconciled: true, people: [] });
-    if (path === '/statements/summary') return jsonResp({ total_spent: 5319, total_income: 85000, transactions: st.transactions });
+    if (path === '/api/affordability/goals') {
+      if (method === 'POST') {
+        const g = { id: st.nextId++, ...body, saved_amount: 0, status: 'ACTIVE' };
+        st.goals.push(g);
+        save(st);
+        return jsonResp(g, 201);
+      }
+      return jsonResp(st.goals);
+    }
+    if (path === '/api/affordability/reminders/due') return jsonResp(st.reminders || []);
+    if (path === '/api/ledger/summary') {
+      const bankBal = st.banks.reduce((s, b) => s + Number(b.balance || 0), 0);
+      const peopleBal = st.people.reduce((s, p) => s + Number(p.balance || 0), 0);
+      return jsonResp({ bank_balance: bankBal, total_people_balance: peopleBal, user_own_money: bankBal - peopleBal, difference: 0, unassigned_count: 0, reconciled: true, people: st.people });
+    }
+    if (path === '/api/ledger/people' && method === 'POST') {
+      const p = { id: st.nextId++, name: body.name, opening_balance: Number(body.opening_balance || 0), opening_date: body.opening_date || new Date().toISOString().slice(0, 10), total_credits: 0, total_debits: 0, balance: Number(body.opening_balance || 0), overdraft_warning: null };
+      st.people.push(p);
+      save(st);
+      return jsonResp(p, 201);
+    }
+    if (path === '/statements/summary') {
+      const spent = st.transactions.filter(t => t.tx_type !== 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const inc = st.transactions.filter(t => t.tx_type === 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
+      return jsonResp({ total_spent: spent, total_income: inc, net_savings: inc - spent, transactions: st.transactions });
+    }
     return jsonResp({ ok: true });
   };
 })();
