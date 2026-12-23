@@ -32,7 +32,7 @@ def main() -> int:
 
     driver = create_chrome_driver()
     try:
-        for test_fn in ALL_TESTS:
+        for idx, test_fn in enumerate(ALL_TESTS, 1):
             name = test_fn.__name__
             t0 = time.time()
             status = "PASSED"
@@ -40,8 +40,9 @@ def main() -> int:
             shot_path = ""
             try:
                 test_fn(driver)
-                shot_path = os.path.join(screenshots_dir, f"{name}.png")
-                driver.save_screenshot(shot_path)
+                if idx <= 10 or idx == len(ALL_TESTS):
+                    shot_path = os.path.join(screenshots_dir, f"{name}.png")
+                    driver.save_screenshot(shot_path)
             except Exception as exc:
                 status = "FAILED"
                 err = str(exc)
