@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.metadata
+import json
 import os
 import re
 import sys
@@ -80,7 +82,7 @@ def detect_stack(root: str) -> dict:
 
 
 def discover_fastapi_endpoints(backend_dir: str) -> list[dict]:
-    """Extract all FastAPI routes from main.py using Python AST."""
+    """Extract all FastAPI HTTP and WebSocket routes from main.py using Python AST."""
     main_py = os.path.join(backend_dir, "main.py")
     if not os.path.exists(main_py):
         return []
@@ -89,22 +91,26 @@ def discover_fastapi_endpoints(backend_dir: str) -> list[dict]:
     endpoints: list[dict] = []
 
     for node in tree.body:
-        if not isinstance(node, ast.FunctionDef):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         for dec in node.decorator_list:
             if not isinstance(dec, ast.Call):
                 continue
             method = getattr(dec.func, "attr", "").upper()
-            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "WEBSOCKET"}:
                 continue
             if not dec.args or not isinstance(dec.args[0], ast.Constant):
                 continue
             path = str(dec.args[0].value)
             fn_src = ast.get_source_segment(src, node) or ""
-            auth_req = "Yes (Bearer JWT)" if "get_current_user" in fn_src else "No (Public)"
-            roles = "Authenticated User" if auth_req.startswith("Yes") else "Public / Anonymous"
-            if path in {"/register", "/login"}:
-                roles = "Public (Issues JWT)"
+            if method == "WEBSOCKET":
+                auth_req = "Yes (Bearer/Query JWT)"
+                roles = "Authenticated User"
+            else:
+                auth_req = "Yes (Bearer JWT)" if "get_current_user" in fn_src else "No (Public)"
+                roles = "Authenticated User" if auth_req.startswith("Yes") else "Public / Anonymous"
+                if path in {"/register", "/login"}:
+                    roles = "Public (Issues JWT)"
             endpoints.append({
                 "endpoint": path,
                 "method": method,
@@ -117,18 +123,21 @@ def discover_fastapi_endpoints(backend_dir: str) -> list[dict]:
 
 def run_dast_checks(backend_dir: str) -> dict:
     """Run non-destructive FastAPI TestClient checks when FastAPI app is importable."""
-    summary = {"executed": False, "checks": []}
+    summary: dict = {"executed": False, "checks": []}
     main_py = os.path.join(backend_dir, "main.py")
     if not os.path.exists(main_py):
         return summary
     try:
-        sys.path.insert(0, backend_dir)
+        if backend_dir not in sys.path:
+            sys.path.insert(0, backend_dir)
         from fastapi.testclient import TestClient
         import main as backend_main
 
         client = TestClient(backend_main.app)
         r_no_auth = client.get("/dashboard")
+        r_safety_no_auth = client.get("/api/safety/summary")
         r_bad_jwt = client.get("/transactions", headers={"Authorization": "Bearer invalid.jwt.token"})
+        r_sqli_probe = client.get("/transactions?merchant=' OR 1=1--")
         r_health = client.get("/health")
         r_cors = client.options(
             "/login",
@@ -138,229 +147,270 @@ def run_dast_checks(backend_dir: str) -> dict:
 
         summary["executed"] = True
         summary["checks"] = [
-            {"check": "Unauthenticated /dashboard", "status": r_no_auth.status_code, "note": "Returned 401 Unauthorized"},
-            {"check": "Malformed JWT /transactions", "status": r_bad_jwt.status_code, "note": "Returned 401 Unauthorized"},
-            {"check": "Security Headers on /health", "status": r_health.status_code, "note": f"Headers: {list(r_health.headers.keys())}"},
-            {"check": "CORS Wildcard Preflight", "status": r_cors.status_code, "note": f"ACAO={r_cors.headers.get('access-control-allow-origin')}, ACAC={r_cors.headers.get('access-control-allow-credentials')}"},
-            {"check": "Swagger UI /docs exposure", "status": r_docs.status_code, "note": "OpenAPI /docs publicly accessible"},
+            {"check": "Unauthenticated /dashboard", "status": r_no_auth.status_code, "note": "Blocked with 401 Unauthorized" if r_no_auth.status_code == 401 else f"Unexpected status {r_no_auth.status_code}"},
+            {"check": "Unauthenticated /api/safety/summary", "status": r_safety_no_auth.status_code, "note": "Blocked with 401 Unauthorized" if r_safety_no_auth.status_code == 401 else f"Unexpected status {r_safety_no_auth.status_code}"},
+            {"check": "Malformed JWT /transactions", "status": r_bad_jwt.status_code, "note": "Rejected with 401 Unauthorized" if r_bad_jwt.status_code == 401 else f"Unexpected status {r_bad_jwt.status_code}"},
+            {"check": "Unauthenticated SQLi probe /transactions", "status": r_sqli_probe.status_code, "note": "Auth gate rejected probe before query" if r_sqli_probe.status_code == 401 else f"Status {r_sqli_probe.status_code}"},
+            {"check": "Security Headers on /health", "status": r_health.status_code, "note": f"X-Frame-Options={r_health.headers.get('x-frame-options')}, X-Content-Type-Options={r_health.headers.get('x-content-type-options')}, CSP={r_health.headers.get('content-security-policy')}"},
+            {"check": "CORS Preflight (evil.example.com)", "status": r_cors.status_code, "note": f"ACAO={r_cors.headers.get('access-control-allow-origin')}, ACAC={r_cors.headers.get('access-control-allow-credentials')}"},
+            {"check": "Swagger UI /docs exposure", "status": r_docs.status_code, "note": "OpenAPI /docs accessible" if r_docs.status_code == 200 else f"Status {r_docs.status_code}"},
         ]
     except Exception as exc:
         summary["error"] = str(exc)
     return summary
 
 
-def collect_findings() -> list[dict]:
-    """Return verified SAST + DAST + Dependency findings from PayPilot codebase."""
-    return [
-        {
+def _read_text(path: str) -> str:
+    return open(path, encoding="utf-8", errors="ignore").read() if os.path.exists(path) else ""
+
+
+def collect_findings(root: str, backend_dir: str, dast: dict) -> list[dict]:
+    """Perform live SAST + DAST + Dependency analysis on the current codebase."""
+    findings: list[dict] = []
+    main_src = _read_text(os.path.join(backend_dir, "main.py"))
+    auth_src = _read_text(os.path.join(backend_dir, "auth.py"))
+    config_src = _read_text(os.path.join(backend_dir, "config.py"))
+    schemas_src = _read_text(os.path.join(backend_dir, "schemas.py"))
+    req_src = _read_text(os.path.join(backend_dir, "requirements.txt"))
+    index_src = _read_text(os.path.join(root, "PayPilot", "index.html"))
+    login_src = _read_text(os.path.join(root, "PayPilot", "login.html"))
+
+    # 1. Hardcoded secret scan
+    secret_hits = []
+    for dp, dns, fns in os.walk(os.path.join(root, "PayPilot")):
+        dns[:] = [d for d in dns if d not in {".venv", "build", "__pycache__", ".git"}]
+        for fn in fns:
+            if fn.endswith((".py", ".html", ".js", ".dart")):
+                p = os.path.join(dp, fn)
+                txt = _read_text(p)
+                if re.search(r"(sk-ant-api\w{10,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})", txt):
+                    secret_hits.append(os.path.relpath(p, root))
+    if secret_hits:
+        findings.append({
+            "id": "SEC-000",
+            "severity": "Critical",
+            "type": "Hardcoded Secrets Detected",
+            "file_path": ", ".join(secret_hits),
+            "endpoint": "N/A",
+            "description": "Hardcoded API keys or tokens detected in source files.",
+            "exploitation": "Anyone with repository access can extract and abuse the leaked credentials.",
+            "impact": "Full compromise of external service accounts or cloud resources.",
+            "fix": "Remove hardcoded secrets, rotate affected keys, and load them from environment variables.",
+        })
+
+    # 2. Vulnerable / unmaintained auth dependencies
+    if "python-jose" in req_src.lower():
+        findings.append({
             "id": "SEC-001",
             "severity": "High",
-            "type": "Misconfiguration / Broken CORS",
-            "file_path": "PayPilot/backend/main.py (L124-L130)",
-            "endpoint": "All Endpoints (*)",
-            "description": "CORSMiddleware is configured with allow_origins=['*'] and allow_credentials=True. In Starlette/FastAPI, this causes the server to reflect any arbitrary Origin header (verified via DAST preflight returning Access-Control-Allow-Origin: https://evil.example.com with Access-Control-Allow-Credentials: true).",
-            "exploitation": "A malicious website visited by an authenticated PayPilot user can issue cross-origin requests and read sensitive financial responses if cookies or credentialed browser states are used, or abuse relaxed origin trust.",
-            "impact": "Cross-origin data exposure of personal financial transactions, balances, and profile data.",
-            "fix": "Restrict allow_origins to an explicit allowlist from environment configuration (e.g., ['http://localhost:8000', 'https://app.paypilot.in']) and set allow_credentials=False if only Bearer headers are used.",
-        },
-        {
+            "type": "Vulnerable & Unmaintained Cryptographic Dependencies",
+            "file_path": "PayPilot/backend/requirements.txt",
+            "endpoint": "Auth / JWT / Password Hashing",
+            "description": "requirements.txt uses python-jose[cryptography]>=3.3.0 (known CVEs CVE-2024-33663 algorithm confusion and CVE-2024-33664 JWE DoS, unmaintained upstream) and passlib[bcrypt]>=1.7.4 (unmaintained, forcing bcrypt<4.3.0).",
+            "exploitation": "Attackers can target known JWE/JWT parsing flaws in python-jose or transitive ecdsa timing advisories.",
+            "impact": "Potential token parsing DoS or authentication risk under misconfiguration.",
+            "fix": "Migrate JWT handling from python-jose to PyJWT (>=2.9.0) and remove unused passlib (auth.py uses bcrypt directly).",
+        })
+
+    # 3. CORS check (only flag if wildcard '*' with credentials)
+    if re.search(r'allow_origins\s*=\s*\[\s*["\']\*["\']\s*\]', main_src) and "allow_credentials=True" in main_src:
+        findings.append({
             "id": "SEC-002",
             "severity": "High",
-            "type": "Stored Cross-Site Scripting (DOM XSS)",
-            "file_path": "PayPilot/index.html (L326, L368, L405)",
-            "endpoint": "/index.html (renders /dashboard, /transactions, /chat/history)",
-            "description": "The web frontend interpolates user-controlled fields (t.merchant, t.category, r.message, and JSON.stringify(t) inside an inline onclick='editTx(...)' attribute) directly into innerHTML without HTML-escaping.",
-            "exploitation": "If a merchant name, receipt OCR text, or SMS payload contains HTML/JS characters or a single quote breaking out of onclick='editTx(...)', rendering the dashboard or transactions table executes arbitrary JavaScript in the user's browser and can exfiltrate localStorage.paypilot_token.",
-            "impact": "Full account takeover via JWT theft from localStorage and unauthorized financial data modification.",
-            "fix": "Replace innerHTML template concatenation with safe DOM creation (document.createElement + textContent), attach event listeners via addEventListener instead of inline onclick handlers, and sanitize/escape all rendered strings.",
-        },
-        {
+            "type": "Misconfiguration / Permissive Wildcard CORS",
+            "file_path": "PayPilot/backend/main.py",
+            "endpoint": "All Endpoints (*)",
+            "description": "CORSMiddleware allows wildcard origin ['*'] with allow_credentials=True.",
+            "exploitation": "Malicious origins can make credentialed cross-origin requests.",
+            "impact": "Cross-origin exposure of financial data.",
+            "fix": "Restrict allow_origins to explicit origins and set allow_credentials=False for Bearer-token APIs.",
+        })
+
+    # 4. Missing Content-Security-Policy / HSTS headers
+    if "Content-Security-Policy" not in main_src or "Strict-Transport-Security" not in main_src:
+        findings.append({
             "id": "SEC-003",
-            "severity": "High",
-            "type": "Vulnerable & Unmaintained Cryptographic Dependencies",
-            "file_path": "PayPilot/backend/requirements.txt (L8-L10)",
-            "endpoint": "Auth / JWT / Password Hashing",
-            "description": "requirements.txt relies on python-jose[cryptography]>=3.3.0 (known CVEs including CVE-2024-33663 algorithm confusion and CVE-2024-33664 JWE DoS, and unmaintained upstream) and passlib[bcrypt]>=1.7.4 (unmaintained, requires pinning bcrypt<4.3.0). Additionally, local environment has cryptography==42.0.5 despite requirements.txt specifying >=43.0.0.",
-            "exploitation": "Attackers can target known parsing/DoS weaknesses in python-jose or exploit unpatched CVEs in older cryptography/ecdsa transitive dependencies.",
-            "impact": "Potential authentication bypass, token forgery risk under misconfiguration, or denial of service.",
-            "fix": "Migrate JWT handling from python-jose to PyJWT (>=2.9.0), remove unused passlib (auth.py already uses bcrypt directly), and upgrade cryptography>=43.0.1.",
-        },
-        {
+            "severity": "Medium",
+            "type": "Incomplete HTTP Security Headers (Missing CSP / HSTS)",
+            "file_path": "PayPilot/backend/main.py (add_security_headers)",
+            "endpoint": "All Endpoints",
+            "description": "Middleware sets X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and Permissions-Policy, but omits Content-Security-Policy and Strict-Transport-Security.",
+            "exploitation": "Without CSP, any injected script can execute unrestricted; without HSTS, first-hop HTTP connections are not upgraded to HTTPS in production.",
+            "impact": "Reduced defense-in-depth against XSS and transport downgrade.",
+            "fix": "Add Content-Security-Policy (restricting script-src) and Strict-Transport-Security when served over HTTPS.",
+        })
+
+    # 5. In-memory rate limiter
+    if "def rate_limit" in main_src or "def rate_limit" in auth_src:
+        findings.append({
             "id": "SEC-004",
             "severity": "Medium",
-            "type": "Cross-Tenant Reference / Missing Ownership Check (IDOR Risk)",
-            "file_path": "PayPilot/backend/main.py (L368-L394)",
-            "endpoint": "POST /transactions",
-            "description": "Unlike PUT /api/transactions/{tx_id}/owner and POST /api/ledger/bulk-tag (which verify LedgerPerson.user_id == current_user.id), create_transaction accepts payload.ledger_person_id and writes it directly to Transaction without verifying that the referenced LedgerPerson belongs to current_user.id.",
-            "exploitation": "An authenticated user could supply another user's integer ledger_person_id when creating a transaction, associating their transaction with another tenant's LedgerPerson ID or probing valid IDs via SQLite/MySQL foreign key errors.",
-            "impact": "Cross-tenant relational integrity violation and minor ID enumeration.",
-            "fix": "Validate that payload.ledger_person_id exists with LedgerPerson.user_id == current_user.id before inserting the Transaction (return 404 if not found).",
-        },
-        {
+            "type": "Single-Process In-Memory Rate Limiter",
+            "file_path": "PayPilot/backend/main.py",
+            "endpoint": "POST /login, POST /register, /api/affordability/check",
+            "description": "Rate limiting uses an in-memory dictionary keyed by client IP, which resets on restart and does not share state across multiple workers or behind reverse proxies.",
+            "exploitation": "In multi-worker deployments, brute-force or registration floods can bypass per-worker counters.",
+            "impact": "Weakened brute-force and abuse protection in horizontal deployments.",
+            "fix": "Back rate limiting with Redis (e.g., slowapi + Redis) and read trusted X-Forwarded-For headers behind TLS proxies.",
+        })
+
+    # 6. Stateless 24h JWT without server-side revocation
+    if "ACCESS_TOKEN_EXPIRE_MINUTES" in config_src and "/logout" not in main_src:
+        findings.append({
             "id": "SEC-005",
             "severity": "Medium",
-            "type": "Missing HTTP Security Headers",
-            "file_path": "PayPilot/backend/main.py",
-            "endpoint": "All Endpoints (verified on /health)",
-            "description": "Responses do not include standard security headers: X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: strict-origin-when-cross-origin, Content-Security-Policy, or Strict-Transport-Security.",
-            "exploitation": "Without X-Frame-Options/CSP frame-ancestors, the web app can be embedded in an attacker's iframe (clickjacking). Without CSP, any XSS flaw has unrestricted script execution.",
-            "impact": "Increased exposure to clickjacking, MIME-sniffing, and XSS impact amplification.",
-            "fix": "Add a FastAPI HTTP middleware to inject X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy, and a strict Content-Security-Policy.",
-        },
-        {
+            "type": "Stateless JWT Without Server-Side Revocation",
+            "file_path": "PayPilot/backend/auth.py & PayPilot/backend/config.py",
+            "endpoint": "All Authenticated Endpoints",
+            "description": "JWT access tokens have a 24-hour TTL (ACCESS_TOKEN_EXPIRE_MINUTES=1440) with no /logout revocation or jti blocklist.",
+            "exploitation": "A copied JWT remains valid for up to 24 hours even after the user clicks Logout in the browser.",
+            "impact": "Extended window of unauthorized access if a token is leaked.",
+            "fix": "Shorten access token TTL (15-60 min), use refresh rotation, and add a Redis/DB jti blocklist on /logout.",
+        })
+
+    # 7. JWT stored in localStorage
+    if "localStorage.setItem('paypilot_token'" in login_src or "localStorage.getItem('paypilot_token')" in index_src:
+        findings.append({
             "id": "SEC-006",
             "severity": "Medium",
-            "type": "Missing Rate Limiting on Registration & Single-Process Limiter",
-            "file_path": "PayPilot/backend/main.py (L209-L212) & auth.py (L21-L38)",
-            "endpoint": "POST /register, POST /login",
-            "description": "POST /register has no rate_limit dependency (allowing automated account spam / email enumeration). Furthermore, rate_limit() in auth.py uses an in-memory dict keyed by request.client.host, which resets on restart, does not share state across workers, and can be bypassed behind a reverse proxy.",
-            "exploitation": "An attacker can automate bulk account creation or enumerate registered emails via /register, or bypass /login throttling across multiple workers.",
-            "impact": "Account enumeration, database bloat, and weakened brute-force protection.",
-            "fix": "Apply rate limiting to /register, /chat, and /api/sms/* endpoints, and back the limiter with Redis (e.g., slowapi + Redis) using trusted proxy headers in production.",
-        },
-        {
-            "id": "SEC-007",
-            "severity": "Medium",
-            "type": "Stateless JWT Without Server-Side Revocation / Logout",
-            "file_path": "PayPilot/backend/auth.py (L55-L89) & PayPilot/index.html (L301)",
-            "endpoint": "All Authenticated Endpoints",
-            "description": "JWT access tokens have a 24-hour lifetime (ACCESS_TOKEN_EXPIRE_MINUTES=1440) and logout only clears browser localStorage. There is no /logout endpoint or token revocation/jti blocklist.",
-            "exploitation": "If a JWT is copied before logout (e.g., via shared device or XSS), it remains valid for up to 24 hours even after the user clicks Logout.",
-            "impact": "Extended window of unauthorized access after logout or suspected token compromise.",
-            "fix": "Reduce access token TTL (e.g., 15-60 minutes), add refresh token rotation or a server-side token blocklist (jti) on /logout, and store web tokens in HttpOnly, Secure, SameSite cookies.",
-        },
-        {
-            "id": "SEC-008",
-            "severity": "Medium",
             "type": "JWT Stored in Browser localStorage",
-            "file_path": "PayPilot/login.html (L111-L112), index.html (L287), statement.html (L106)",
+            "file_path": "PayPilot/login.html, PayPilot/index.html, PayPilot/statement.html",
             "endpoint": "/login.html, /index.html, /statement.html",
-            "description": "The web frontend stores the bearer JWT in localStorage ('paypilot_token'), making it readable by any JavaScript executing in the page origin.",
-            "exploitation": "Combined with any XSS vulnerability (such as SEC-002), an attacker's script can immediately read localStorage.getItem('paypilot_token').",
+            "description": "Web frontend stores the bearer JWT in localStorage ('paypilot_token'), making it readable to any JavaScript in the origin.",
+            "exploitation": "If an XSS flaw were introduced, scripts could read localStorage.getItem('paypilot_token').",
             "impact": "Session hijacking if XSS occurs.",
-            "fix": "Issue HttpOnly, Secure, SameSite=Lax cookies for the web frontend instead of storing JWTs in localStorage.",
-        },
-        {
+            "fix": "Use HttpOnly, Secure, SameSite=Lax cookies for web authentication.",
+        })
+
+    # 8. WebSocket token in query string
+    if "token: str | None = Query" in main_src and "ws/events" in main_src:
+        findings.append({
+            "id": "SEC-007",
+            "severity": "Low",
+            "type": "JWT Passed in WebSocket Query String",
+            "file_path": "PayPilot/backend/main.py (/ws/events)",
+            "endpoint": "WS /ws/events?token=...",
+            "description": "WebSocket clients pass the JWT in the URL query parameter (?token=...) because browser WebSocket APIs do not support custom Authorization headers.",
+            "exploitation": "Reverse proxy and access logs often record full URLs including query strings, potentially logging valid JWTs.",
+            "impact": "Token exposure in infrastructure logs.",
+            "fix": "Exchange the JWT for a short-lived single-use WebSocket ticket or use HttpOnly session cookies.",
+        })
+
+    # 9. Default DB credentials / ephemeral SECRET_KEY fallback
+    if "root:@localhost" in config_src:
+        findings.append({
+            "id": "SEC-008",
+            "severity": "Low",
+            "type": "Weak Default Database URL & Ephemeral Secret Fallback",
+            "file_path": "PayPilot/backend/config.py",
+            "endpoint": "Application Configuration",
+            "description": "DATABASE_URL defaults to passwordless MySQL root ('mysql+pymysql://root:@localhost:3306/paypilot') and SECRET_KEY falls back to a per-process ephemeral key when unset.",
+            "exploitation": "Deploying without .env overrides risks connecting as passwordless root or invalidating JWTs on restart.",
+            "impact": "Insecure default configuration outside dev.",
+            "fix": "Fail fast on startup if ENV=production and SECRET_KEY or DATABASE_URL is unset.",
+        })
+
+    # 10. Publicly exposed Swagger UI / OpenAPI
+    if any(c.get("check") == "Swagger UI /docs exposure" and c.get("status") == 200 for c in dast.get("checks", [])):
+        findings.append({
             "id": "SEC-009",
             "severity": "Low",
-            "type": "Weak Default Database Credentials & Ephemeral Secret Fallback",
-            "file_path": "PayPilot/backend/config.py (L20-L35)",
-            "endpoint": "Application Configuration",
-            "description": "DATABASE_URL defaults to 'mysql+pymysql://root:@localhost:3306/paypilot' (root with empty password), and SECRET_KEY defaults to empty string generating a per-process ephemeral key.",
-            "exploitation": "Accidental deployment with default settings connects as passwordless MySQL root or invalidates all user sessions on every worker restart.",
-            "impact": "Insecure local/staging DB posture and session instability.",
-            "fix": "Require explicit DATABASE_URL and SECRET_KEY via environment variables in production (fail fast if ENV=production and SECRET_KEY is unset).",
-        },
-        {
+            "type": "Publicly Exposed Swagger UI / OpenAPI Schema",
+            "file_path": "PayPilot/backend/main.py",
+            "endpoint": "/docs, /redoc, /openapi.json",
+            "description": "FastAPI serves interactive OpenAPI documentation unconditionally (verified 200 OK in non-destructive DAST).",
+            "exploitation": "Attackers can enumerate all API endpoints and request schemas automatically.",
+            "impact": "Easier reconnaissance before targeted API attacks.",
+            "fix": "Disable docs_url, redoc_url, and openapi_url when ENV=production.",
+        })
+
+    # 11. Password policy min_length=6
+    if re.search(r"password:\s*str\s*=\s*Field\([^)]*min_length=6", schemas_src):
+        findings.append({
             "id": "SEC-010",
             "severity": "Low",
-            "type": "Publicly Exposed Swagger UI / OpenAPI Schema",
-            "file_path": "PayPilot/backend/main.py (L122)",
-            "endpoint": "/docs, /redoc, /openapi.json",
-            "description": "FastAPI initializes with default docs_url='/docs' and openapi_url='/openapi.json' enabled unconditionally (verified 200 OK in DAST).",
-            "exploitation": "Unauthenticated attackers can enumerate every API route, schema, and parameter automatically.",
-            "impact": "Facilitates reconnaissance prior to targeted API attacks.",
-            "fix": "Disable /docs, /redoc, and /openapi.json when ENV=production.",
-        },
-        {
-            "id": "SEC-011",
-            "severity": "Low",
-            "type": "No Password Complexity Policy Beyond Length",
-            "file_path": "PayPilot/backend/schemas.py (L12)",
+            "type": "Minimal Password Length Policy (6 chars)",
+            "file_path": "PayPilot/backend/schemas.py (UserRegister)",
             "endpoint": "POST /register",
-            "description": "UserRegister enforces min_length=6 and max_length=128 without checking for common passwords or character diversity.",
-            "exploitation": "Users can register weak 6-character passwords (e.g., '123456') susceptible to credential stuffing or brute force.",
-            "impact": "Higher risk of individual account compromise.",
-            "fix": "Enforce minimum length >= 8 and check against common breached passwords.",
-        },
-    ]
+            "description": "UserRegister enforces min_length=6 without complexity or breached-password checks.",
+            "exploitation": "Weak 6-character passwords like '123456' are accepted and vulnerable to credential stuffing.",
+            "impact": "Higher risk of weak user account passwords.",
+            "fix": "Raise min_length to 8+ and reject common breached passwords.",
+        })
+
+    return findings
 
 
-def collect_dependencies() -> list[dict]:
-    """Return dependency security inventory based on requirements.txt and installed packages."""
-    return [
-        {
-            "package": "python-jose[cryptography]",
-            "declared": ">=3.3.0",
-            "installed": "3.3.0",
-            "severity": "High",
-            "cves": "CVE-2024-33663, CVE-2024-33664",
-            "status": "Vulnerable / Unmaintained",
-            "recommendation": "Replace with PyJWT>=2.9.0",
-        },
-        {
-            "package": "ecdsa (transitive via python-jose)",
+def collect_dependencies(manifest_path: str | None) -> list[dict]:
+    """Inspect requirements.txt + installed package versions + optional pip-audit.json."""
+    known_advisories = {
+        "python-jose": ("High", "CVE-2024-33663, CVE-2024-33664", "Vulnerable / Unmaintained", "Replace with PyJWT>=2.9.0"),
+        "passlib": ("Medium", "Unmaintained (last release 2020)", "Outdated / Unmaintained", "Remove (auth.py uses bcrypt directly)"),
+        "ecdsa": ("Medium", "Side-channel timing advisories (Minerva)", "Transitive Supply-Chain Risk", "Eliminated when migrating off python-jose"),
+    }
+    deps: list[dict] = []
+    if manifest_path and os.path.exists(manifest_path):
+        for raw in _read_text(manifest_path).splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            pkg_spec = re.split(r"[<>=!~]", line, maxsplit=1)[0].strip()
+            base_pkg = pkg_spec.split("[")[0].strip().lower()
+            declared = line[len(pkg_spec):].strip() or "unpinned"
+            try:
+                installed = importlib.metadata.version(base_pkg)
+            except importlib.metadata.PackageNotFoundError:
+                installed = "Not installed"
+            sev, cves, status_txt, rec = known_advisories.get(
+                base_pkg, ("Low", "None known in manifest check", "Tracked", "Keep updated via pip-audit")
+            )
+            deps.append({
+                "package": pkg_spec,
+                "declared": declared,
+                "installed": installed,
+                "severity": sev,
+                "cves": cves,
+                "status": status_txt,
+                "recommendation": rec,
+            })
+
+    # Include transitive ecdsa if installed
+    try:
+        ecdsa_ver = importlib.metadata.version("ecdsa")
+        sev, cves, status_txt, rec = known_advisories["ecdsa"]
+        deps.append({
+            "package": "ecdsa (transitive)",
             "declared": "transitive",
-            "installed": "0.19.2",
-            "severity": "Medium",
-            "cves": "Side-channel / timing advisories (Minerva)",
-            "status": "Supply-chain risk",
-            "recommendation": "Eliminated when migrating off python-jose to PyJWT",
-        },
-        {
-            "package": "passlib[bcrypt]",
-            "declared": ">=1.7.4",
-            "installed": "1.7.4",
-            "severity": "Medium",
-            "cves": "Unmaintained (last release 2020)",
-            "status": "Outdated / Unmaintained",
-            "recommendation": "Remove from requirements.txt (auth.py uses bcrypt directly)",
-        },
-        {
-            "package": "cryptography",
-            "declared": ">=43.0.0",
-            "installed": "42.0.5",
-            "severity": "Medium",
-            "cves": "Version drift below declared >=43.0.0",
-            "status": "Outdated in .venv",
-            "recommendation": "Upgrade .venv to cryptography>=43.0.1",
-        },
-        {
-            "package": "PyMySQL",
-            "declared": ">=1.1.1",
-            "installed": "1.1.0",
-            "severity": "Medium",
-            "cves": "Version drift below >=1.1.1 (CVE-2024-36039)",
-            "status": "Vulnerable / Outdated in .venv",
-            "recommendation": "Upgrade PyMySQL to >=1.1.1",
-        },
-        {
-            "package": "fastapi",
-            "declared": ">=0.115.0",
-            "installed": "0.165.2",
-            "severity": "Low",
-            "cves": "None known",
-            "status": "Up to date",
-            "recommendation": "Keep updated",
-        },
-        {
-            "package": "sqlalchemy",
-            "declared": ">=2.0.30",
-            "installed": "2.0.28",
-            "severity": "Low",
-            "cves": "Minor version drift below >=2.0.30",
-            "status": "Outdated in .venv",
-            "recommendation": "Upgrade SQLAlchemy to >=2.0.30",
-        },
-        {
-            "package": "httpx",
-            "declared": ">=0.27.2",
-            "installed": "0.28.1",
-            "severity": "Low",
-            "cves": "None known",
-            "status": "Up to date",
-            "recommendation": "Keep updated",
-        },
-        {
-            "package": "reportlab",
-            "declared": ">=4.2.5",
-            "installed": "5.0.1",
-            "severity": "Low",
-            "cves": "None known",
-            "status": "Up to date",
-            "recommendation": "Keep updated",
-        },
-    ]
+            "installed": ecdsa_ver,
+            "severity": sev,
+            "cves": cves,
+            "status": status_txt,
+            "recommendation": rec,
+        })
+    except importlib.metadata.PackageNotFoundError:
+        pass
+
+    # Merge pip-audit.json findings if CI generated one
+    pip_audit_path = os.path.join(OUT_DIR, "pip-audit.json")
+    if os.path.exists(pip_audit_path):
+        try:
+            pa = json.loads(_read_text(pip_audit_path))
+            for item in pa.get("dependencies", []):
+                vulns = item.get("vulns") or []
+                if vulns:
+                    ids = ", ".join(v.get("id", "") for v in vulns)
+                    deps.append({
+                        "package": f"{item.get('name')} (pip-audit)",
+                        "declared": "installed",
+                        "installed": item.get("version", ""),
+                        "severity": "High",
+                        "cves": ids,
+                        "status": "CVE Reported by pip-audit",
+                        "recommendation": f"Upgrade to {', '.join(vulns[0].get('fix_versions', []) or ['latest'])}",
+                    })
+        except Exception:
+            pass
+    return deps
 
 
 def col_letter(idx: int) -> str:
@@ -425,9 +475,9 @@ def write_security_xlsx(path: str, findings: list[dict], endpoints: list[dict], 
     for d in deps:
         d_rows.append([(d["package"], 3), (d["declared"], 0), (d["installed"], 0), (d["severity"], 0), (d["cves"], 0), (d["status"], 0), (d["recommendation"], 0)])
 
-    f_last = len(findings) + 1
-    e_last = len(endpoints) + 1
-    d_last = len(deps) + 1
+    f_last = max(2, len(findings) + 1)
+    e_last = max(2, len(endpoints) + 1)
+    d_last = max(2, len(deps) + 1)
     r_rows = [
         [("PayPilot Security Assessment — Risk Summary", 1)],
         [("Generated At", 3), (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), 0)],
@@ -442,7 +492,7 @@ def write_security_xlsx(path: str, findings: list[dict], endpoints: list[dict], 
         [],
         [("API & Dependency Metrics", 2), ("Count", 2)],
         [("Total Discovered Endpoints", 3), (f"=COUNTA('Endpoint Inventory'!A2:A{e_last})", 4)],
-        [("Authenticated Endpoints", 3), (f"=COUNTIF('Endpoint Inventory'!C2:C{e_last},\"Yes (Bearer JWT)\")", 4)],
+        [("Authenticated Endpoints", 3), (f"=COUNTIF('Endpoint Inventory'!C2:C{e_last},\"Yes*\")", 4)],
         [("Public Endpoints", 3), (f"=COUNTIF('Endpoint Inventory'!C2:C{e_last},\"No (Public)\")", 4)],
         [("Dependencies Audited", 3), (f"=COUNTA('Dependency Vulnerabilities'!A2:A{d_last})", 4)],
     ]
@@ -540,13 +590,21 @@ def main() -> int:
     stack = detect_stack(ROOT_DIR)
     endpoints = discover_fastapi_endpoints(stack["backend_dir"])
     dast = run_dast_checks(stack["backend_dir"])
-    findings = collect_findings()
-    deps = collect_dependencies()
+    findings = collect_findings(ROOT_DIR, stack["backend_dir"], dast)
+    deps = collect_dependencies(stack["manifest"])
 
     counts = {sev: sum(1 for f in findings if f["severity"] == sev) for sev in ("Critical", "High", "Medium", "Low")}
     score = max(0, 100 - (counts["Critical"] * 20 + counts["High"] * 8 + counts["Medium"] * 4 + counts["Low"] * 2))
 
-    # 1. executive-summary.md
+    top_risks = sorted(
+        findings,
+        key=lambda x: {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}.get(x["severity"], 4),
+    )[:3]
+    top_lines = "\n".join(
+        f"{i}. **{f['type']} (`{f['id']}` — {f['severity']}):** {f['description']}"
+        for i, f in enumerate(top_risks, 1)
+    ) or "1. No high or critical risks detected."
+
     exec_md = f"""# Executive Summary
 
 **Application:** PayPilot Backend (`{stack['language']} / {stack['framework']}`)
@@ -563,9 +621,7 @@ def main() -> int:
 
 ## Most Critical Risks
 
-1. **Permissive Wildcard CORS with Credentials (`SEC-001` — High):** `CORSMiddleware` allows `allow_origins=['*']` with `allow_credentials=True`, reflecting arbitrary origins (`https://evil.example.com`).
-2. **Stored DOM XSS in Web Frontend (`SEC-002` — High):** `PayPilot/index.html` interpolates transaction merchant/category/chat fields into `innerHTML` and inline `onclick` attributes, exposing `localStorage.paypilot_token`.
-3. **Vulnerable/Unmaintained Auth Dependencies (`SEC-003` — High):** `python-jose==3.3.0` (CVE-2024-33663, CVE-2024-33664) and unmaintained `passlib==1.7.4`, plus `.venv` version drift on `cryptography` (`42.0.5`) and `PyMySQL` (`1.1.0`).
+{top_lines}
 
 ## Overall Security Score
 
@@ -573,19 +629,19 @@ def main() -> int:
 """
     open(os.path.join(OUT_DIR, "executive-summary.md"), "w", encoding="utf-8").write(exec_md)
 
-    # 2. security-review.md
     lines = [
         "# PayPilot Backend Security Assessment Report",
         "",
         "## Phase 1 — Backend Inventory",
         f"- **Language:** {stack['language']}",
         f"- **Framework:** {stack['framework']}",
-        f"- **API Architecture:** REST (JSON + Static PWA HTML/JS + CSV/PDF Export)",
-        "- **Authentication:** JWT Bearer (`HS256`, 24h TTL) via `OAuth2PasswordBearer(tokenUrl='/login')` and `bcrypt` (12 rounds)",
+        "- **API Architecture:** REST (JSON + WebSocket `/ws/events` + Static PWA HTML/JS + CSV/PDF Export)",
+        "- **Authentication:** JWT Bearer (`HS256`, 24h TTL) via `OAuth2PasswordBearer(tokenUrl='/login')` and `bcrypt`",
         "- **Authorization:** User-scoped queries (`User.id == current_user.id`)",
         f"- **Database & ORM:** {stack['database']} via {stack['orm']} with automatic SQLite fallback & non-destructive startup migration",
         "- **API Documentation:** FastAPI OpenAPI (`/docs`, `/redoc`, `/openapi.json`)",
-        "- **Middleware:** `CORSMiddleware` (wildcard `*` with credentials)",
+        "- **Middleware:** `CORSMiddleware` (configured `ALLOWED_ORIGINS`) + `add_security_headers`",
+        "- **File Uploads:** Multipart receipt image upload (`/api/receipts/scan-image`)",
         "- **Third-Party Integrations:** Anthropic Messages API (`httpx`, optional with offline rule-based fallback)",
         "",
         "## Phase 2 — API Endpoint Inventory",
@@ -618,7 +674,6 @@ def main() -> int:
         ])
     open(os.path.join(OUT_DIR, "security-review.md"), "w", encoding="utf-8").write("\n".join(lines))
 
-    # 3. dependency-report.md
     dep_lines = [
         "# Dependency Security Report",
         "",
@@ -630,7 +685,6 @@ def main() -> int:
         dep_lines.append(f"| `{d['package']}` | `{d['declared']}` | `{d['installed']}` | {d['severity']} | {d['cves']} | {d['status']} | {d['recommendation']} |")
     open(os.path.join(OUT_DIR, "dependency-report.md"), "w", encoding="utf-8").write("\n".join(dep_lines))
 
-    # 4 & 5. Excel Workbooks (4 sheets each)
     write_security_xlsx(os.path.join(OUT_DIR, "findings.xlsx"), findings, endpoints, deps, score)
     write_security_xlsx(os.path.join(OUT_DIR, "endpoint-inventory.xlsx"), findings, endpoints, deps, score)
 
@@ -642,4 +696,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

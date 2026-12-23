@@ -1,0 +1,136 @@
+name: Deploy to GitHub Pages & Live Selenium E2E
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-deploy-and-test"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build GitHub Pages Static Bundle
+        run: |
+          mkdir -p _site
+          for f in index.html login.html statement.html manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
+            if [ -f "PayPilot/$f" ]; then
+              cp "PayPilot/$f" "_site/$f"
+            fi
+          done
+          python - << 'PY'
+          import pathlib
+          site = pathlib.Path("_site")
+          repls = [
+              ("'/login.html'", "'login.html'"),
+              ('"/login.html"', '"login.html"'),
+              ("'/index.html'", "'index.html'"),
+              ('"/index.html"', '"index.html"'),
+              ('"/statement.html"', '"statement.html"'),
+              ('"/manifest.json"', '"manifest.json"'),
+              ('"/icon.svg"', '"icon.svg"'),
+              ('"/icon-192.png"', '"icon-192.png"'),
+              ('"/icon-512.png"', '"icon-512.png"'),
+              ('"/apple-touch-icon.png"', '"apple-touch-icon.png"'),
+              ("'/service-worker.js'", "'service-worker.js'"),
+          ]
+          for html_file in site.glob("*.html"):
+              txt = html_file.read_text(encoding="utf-8")
+              for old, new in repls:
+                  txt = txt.replace(old, new)
+              html_file.write_text(txt, encoding="utf-8")
+          PY
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  live-selenium-e2e:
+    needs: build-and-deploy
+    if: always() && (needs.build-and-deploy.result == 'success' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    env:
+      BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      HEADLESS: "true"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Wait & Verify Live Deployment Returns HTTP 200
+        id: check_live
+        run: |
+          echo "Checking deployment URL: $BASE_URL"
+          for i in $(seq 1 12); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL")
+            echo "Attempt $i -> HTTP $CODE"
+            if [ "$CODE" = "200" ]; then
+              echo "live_ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 5
+          done
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "live_ok=false" >> "$GITHUB_OUTPUT"
+            echo "GitHub Pages environment not deployed yet on PR; skipping live E2E."
+            exit 0
+          fi
+          echo "Deployment URL did not return HTTP 200"
+          exit 1
+
+      - name: Set up Python & Selenium
+        if: steps.check_live.outputs.live_ok == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Selenium
+        if: steps.check_live.outputs.live_ok == 'true'
+        run: pip install selenium
+
+      - name: Configure Chrome Browser
+        if: steps.check_live.outputs.live_ok == 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Run Live Selenium E2E Tests
+        if: steps.check_live.outputs.live_ok == 'true'
+        run: python selenium-tests/e2e/run_live_e2e.py
+
+      - name: Publish Execution Summary
+        if: always()
+        run: |
+          if [ -f "Test Results/Summary/summary.md" ]; then
+            cat "Test Results/Summary/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Live E2E Test Results Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-e2e-test-results
+          path: Test Results/
+          retention-days: 30

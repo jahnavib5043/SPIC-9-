@@ -1,0 +1,87 @@
+name: Deploy Appium Reports to GitHub Pages
+
+on:
+  workflow_run:
+    workflows: ["Android Appium E2E"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy-reports:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Appium Test Results Artifact
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.payload.workflow_run.id,
+            });
+            const match = artifacts.data.artifacts.find(a => a.name === 'android-e2e-test-results');
+            if (!match) {
+              core.notice('No android-e2e-test-results artifact found.');
+              return;
+            }
+            const dl = await github.rest.actions.downloadArtifact({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              artifact_id: match.id,
+              archive_format: 'zip',
+            });
+            const fs = require('fs');
+            fs.writeFileSync('test-results.zip', Buffer.from(dl.data));
+
+      - name: Prepare GitHub Pages Reports Directory
+        run: |
+          if [ -f "test-results.zip" ]; then
+            mkdir -p "Test Results"
+            unzip -o test-results.zip -d "Test Results"
+          fi
+          BUILD_DIR="build-$(printf '%03d' ${{ github.run_number }})"
+          mkdir -p "_site/reports/latest/screenshots" "_site/reports/latest/logs"
+          mkdir -p "_site/reports/history/$BUILD_DIR/screenshots" "_site/reports/history/$BUILD_DIR/logs"
+
+          if [ -f "Test Results/HTML/execution-report.html" ]; then
+            cp "Test Results/HTML/execution-report.html" "_site/reports/latest/execution-report.html"
+            cp "Test Results/HTML/execution-report.html" "_site/reports/history/$BUILD_DIR/execution-report.html"
+          else
+            echo "<h1>PayPilot Test Reports</h1><p>Run Android Appium E2E to populate.</p>" > "_site/reports/latest/execution-report.html"
+          fi
+          [ -f "Test Results/Summary/summary.md" ] && cp "Test Results/Summary/summary.md" "_site/reports/latest/summary.md" && cp "Test Results/Summary/summary.md" "_site/reports/history/$BUILD_DIR/summary.md" || true
+          [ -d "Test Results/Screenshots" ] && cp -r "Test Results/Screenshots/." "_site/reports/latest/screenshots/" && cp -r "Test Results/Screenshots/." "_site/reports/history/$BUILD_DIR/screenshots/" || true
+          [ -d "Test Results/Logs" ] && cp -r "Test Results/Logs/." "_site/reports/latest/logs/" && cp -r "Test Results/Logs/." "_site/reports/history/$BUILD_DIR/logs/" || true
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Publish Live Report URL to Summary
+        if: always()
+        run: |
+          {
+            echo "## Live Appium Report Published"
+            echo "Live Report URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
+          } >> "$GITHUB_STEP_SUMMARY"
