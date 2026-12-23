@@ -4,54 +4,52 @@
   if (!isStaticHost || customApi) return;
 
   const origFetch = window.fetch.bind(window);
-  const KEY = 'paypilot_static_db_v2';
+  const KEY = 'paypilot_static_db_v3';
 
   function defaultState() {
     const today = new Date();
     const iso = (d) => d.toISOString().slice(0, 10);
     const d0 = new Date(today);
-    const d2 = new Date(today); d2.setDate(d2.getDate() - 2);
-    const d4 = new Date(today); d4.setDate(d4.getDate() - 4);
-    const d6 = new Date(today); d6.setDate(d6.getDate() - 6);
-    const d9 = new Date(today); d9.setDate(d9.getDate() - 9);
     return {
-      profile: { monthly_income: 85000, fixed_expenses: 22000, emergency_fund: 110000, monthly_budget: 48000, savings_goal: 20000 },
-      categories: ['Food', 'Bills', 'Travel', 'Shopping', 'Entertainment', 'Medical', 'Education', 'Rent', 'EMI', 'Other'],
+      profile: { monthly_income: 80000, fixed_expenses: 20000, emergency_fund: 90000, monthly_budget: 45000, savings_goal: 15000 },
+      categories: ['Food', 'Bills', 'Travel', 'Shopping', 'Entertainment', 'Medical', 'Education', 'Rent', 'EMI', 'Income', 'Other'],
       budgets: [
-        { id: 1, category: 'Food', limit_amount: 9000, spent: 480, status: 'OK' },
-        { id: 2, category: 'Shopping', limit_amount: 6000, spent: 2450, status: 'OK' },
-        { id: 3, category: 'Bills', limit_amount: 5000, spent: 1499, status: 'OK' },
+        { id: 1, category: 'Food', limit_amount: 5000, spent: 1619, status: 'OK' },
       ],
-      banks: [{ id: 1, bank_name: 'HDFC Bank', account_number_mask: 'XX4321', balance: 110000 }],
+      banks: [{ id: 1, bank_name: 'BOB', account_number_mask: '24870100022483', balance: 30000 }],
       transactions: [
-        { id: 1, transaction_date: iso(d0), merchant: 'Swiggy', category: 'Food', tx_type: 'DEBIT', amount: 480, payment_method: 'UPI', notes: 'Lunch', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
-        { id: 2, transaction_date: iso(d2), merchant: 'Airtel Fiber', category: 'Bills', tx_type: 'DEBIT', amount: 1499, payment_method: 'UPI', notes: 'Broadband', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
-        { id: 3, transaction_date: iso(d4), merchant: 'Amazon India', category: 'Shopping', tx_type: 'DEBIT', amount: 2450, payment_method: 'Card', notes: 'Accessories', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
-        { id: 4, transaction_date: iso(d6), merchant: 'Apollo Pharmacy', category: 'Medical', tx_type: 'DEBIT', amount: 890, payment_method: 'UPI', notes: 'Medicine', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
-        { id: 5, transaction_date: iso(d6), merchant: 'Dinner Split with Rohan', category: 'Food', tx_type: 'DEBIT', amount: 1200, payment_method: 'UPI', notes: '50/50 split', owner_type: 'SHARED', ledger_person_id: 1, split_percent: 50 },
-        { id: 6, transaction_date: iso(d9), merchant: 'Employer Payroll', category: 'Other', tx_type: 'CREDIT', amount: 85000, payment_method: 'Bank Transfer', notes: 'Salary', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 398, transaction_date: '2026-12-20', merchant: 'Salary', category: 'Other', tx_type: 'CREDIT', amount: 80000, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 397, transaction_date: '2026-12-20', merchant: 'Amazon', category: 'Entertainment', tx_type: 'DEBIT', amount: 649, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 396, transaction_date: '2026-12-20', merchant: 'Amazon', category: 'Shopping', tx_type: 'DEBIT', amount: 6500, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 395, transaction_date: '2026-12-20', merchant: 'Apollo pharmacy', category: 'Medical', tx_type: 'DEBIT', amount: 1800, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 394, transaction_date: '2026-12-20', merchant: 'Swiggy', category: 'Food', tx_type: 'DEBIT', amount: 1200, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 13, transaction_date: '2026-12-18', merchant: 'shopping', category: 'Other', tx_type: 'DEBIT', amount: 1500, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 9, transaction_date: '2026-12-12', merchant: 'SHIVSAGAR Veg  Restaurant', category: 'Food', tx_type: 'DEBIT', amount: 419, payment_method: 'UPI', notes: 'Receipt scan (4 items, tax ₹32.95)', owner_type: null, ledger_person_id: null, split_percent: 50 },
+        { id: 4, transaction_date: '2026-12-06', merchant: 'sowmya', category: 'Other', tx_type: 'DEBIT', amount: 100, payment_method: 'UPI', notes: '', owner_type: 'PERSON', ledger_person_id: 1, split_percent: 100 },
+        { id: 8, transaction_date: '2026-02-12', merchant: 'janu', category: 'Bills', tx_type: 'DEBIT', amount: 100, payment_method: 'UPI', notes: '', owner_type: 'MINE', ledger_person_id: null, split_percent: 50 },
+        { id: 5, transaction_date: '2026-02-12', merchant: 'sowmya', category: 'Income', tx_type: 'CREDIT', amount: 10000, payment_method: 'UPI', notes: '', owner_type: 'PERSON', ledger_person_id: 1, split_percent: 100 },
       ],
       people: [
-        { id: 1, name: 'Rohan', opening_balance: 5000, opening_date: iso(d9), total_credits: 0, total_debits: 600, balance: 4400, overdraft_warning: null },
-        { id: 2, name: 'Ananya', opening_balance: 2500, opening_date: iso(d9), total_credits: 0, total_debits: 0, balance: 2500, overdraft_warning: null },
+        { id: 1, name: 'sowmya', opening_balance: 10000, opening_date: '2026-02-12', total_credits: 10000, total_debits: 100, balance: 19900, overdraft_warning: null },
+        { id: 2, name: 'Janu', opening_balance: 5000, opening_date: '2026-02-12', total_credits: 0, total_debits: 0, balance: 5000, overdraft_warning: null },
       ],
       goals: [
-        { id: 1, item_name: 'Emergency Laptop Upgrade', target_amount: 45000, saved_amount: 15000, target_months: 3, status: 'ACTIVE' },
+        { id: 1, item_name: 'Iphone Pro M X. So This. It Costs Round', target_amount: 180000, saved_amount: 0, target_months: 13, status: 'ACTIVE' },
+        { id: 2, item_name: 'Scooty. It Costs Upto Kh', target_amount: 100000, saved_amount: 0, target_months: 8, status: 'ACTIVE' },
       ],
-      reminders: [
-        { id: 1, item_name: 'Review Monthly Budget', price: 48000, remind_at: iso(d0), status: 'PENDING' },
-      ],
+      reminders: [],
       safety: {
         target_months: 6,
         essential_categories: ['Bills', 'Medical', 'Education', 'Food', 'Rent', 'EMI'],
         emergency_pot_balance: 30000,
-        emergency_mode: false,
+        emergency_mode: true,
       },
       alerts: [
-        { id: 1, trigger_key: 'fund_below_50pct', alert_date: iso(d0), severity: 'moderate', title: 'Emergency Fund Below 50% of Target', message: 'Build your emergency pot steadily toward your 6-month target.', is_read: false },
+        { id: 1, trigger_key: 'runway_under_3m', alert_date: iso(d0), severity: 'high', title: 'Emergency Runway Under 3 Months', message: 'Current savings cover 1.7 months of essentials (below 3.0 months).', is_read: false },
+        { id: 2, trigger_key: 'fund_below_50pct', alert_date: iso(d0), severity: 'moderate', title: 'Emergency Fund Below 50% of Target', message: 'Emergency fund is below 50% of your 6-month target.', is_read: false },
       ],
-      chat: [{ role: 'assistant', message: 'Hi! You are running PayPilot in GitHub Pages interactive mode (saved in your browser).' }],
-      nextId: 20,
+      chat: [{ role: 'assistant', message: 'Hi! Loaded your PayPilot snapshot on GitHub Pages.' }],
+      nextId: 400,
     };
   }
 
