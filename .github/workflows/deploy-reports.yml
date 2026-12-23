@@ -56,7 +56,7 @@ jobs:
           mkdir -p "_site/reports/latest/screenshots" "_site/reports/latest/logs"
           mkdir -p "_site/reports/history/$BUILD_DIR/screenshots" "_site/reports/history/$BUILD_DIR/logs"
 
-          for f in index.html login.html statement.html manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
+          for f in index.html login.html statement.html static_demo_api.js manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
             if [ -f "PayPilot/$f" ]; then
               cp "PayPilot/$f" "_site/$f"
             fi

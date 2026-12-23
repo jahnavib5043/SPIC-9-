@@ -266,6 +266,14 @@ def serve_sw():
     )
 
 
+@app.get("/static_demo_api.js", include_in_schema=False)
+def serve_static_demo_api():
+    return FileResponse(
+        os.path.join(FRONTEND_DIR, "static_demo_api.js"),
+        media_type="application/javascript",
+    )
+
+
 @app.get("/icon.svg", include_in_schema=False)
 def serve_icon():
     return FileResponse(

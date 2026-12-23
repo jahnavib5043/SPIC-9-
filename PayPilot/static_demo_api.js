@@ -1,0 +1,249 @@
+(function () {
+  const isStaticHost = window.location.hostname.endsWith('github.io');
+  const customApi = localStorage.getItem('paypilot_api_base') || '';
+  if (!isStaticHost || customApi) return;
+
+  const origFetch = window.fetch.bind(window);
+  const KEY = 'paypilot_static_db_v1';
+
+  function defaultState() {
+    const today = new Date();
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const d0 = new Date(today);
+    const d2 = new Date(today); d2.setDate(d2.getDate() - 2);
+    const d4 = new Date(today); d4.setDate(d4.getDate() - 4);
+    const d6 = new Date(today); d6.setDate(d6.getDate() - 6);
+    const d9 = new Date(today); d9.setDate(d9.getDate() - 9);
+    return {
+      profile: { monthly_income: 85000, fixed_expenses: 22000, emergency_fund: 110000, monthly_budget: 48000, savings_goal: 20000 },
+      categories: ['Food', 'Bills', 'Travel', 'Shopping', 'Entertainment', 'Medical', 'Education', 'Rent', 'EMI', 'Other'],
+      budgets: [
+        { id: 1, category: 'Food', limit_amount: 9000 },
+        { id: 2, category: 'Shopping', limit_amount: 6000 },
+        { id: 3, category: 'Bills', limit_amount: 5000 },
+      ],
+      banks: [{ id: 1, bank_name: 'HDFC Bank', account_number_mask: 'XX4321', balance: 110000 }],
+      transactions: [
+        { id: 1, transaction_date: iso(d0), merchant: 'Swiggy', category: 'Food', tx_type: 'DEBIT', amount: 480, payment_method: 'UPI', notes: 'Lunch' },
+        { id: 2, transaction_date: iso(d2), merchant: 'Airtel Fiber', category: 'Bills', tx_type: 'DEBIT', amount: 1499, payment_method: 'UPI', notes: 'Broadband' },
+        { id: 3, transaction_date: iso(d4), merchant: 'Amazon India', category: 'Shopping', tx_type: 'DEBIT', amount: 2450, payment_method: 'Card', notes: 'Accessories' },
+        { id: 4, transaction_date: iso(d6), merchant: 'Apollo Pharmacy', category: 'Medical', tx_type: 'DEBIT', amount: 890, payment_method: 'UPI', notes: 'Medicine' },
+        { id: 5, transaction_date: iso(d9), merchant: 'Employer Payroll', category: 'Other', tx_type: 'CREDIT', amount: 85000, payment_method: 'Bank Transfer', notes: 'Salary' },
+      ],
+      safety: {
+        target_months: 6,
+        essential_categories: ['Bills', 'Medical', 'Education', 'Food', 'Rent', 'EMI'],
+        emergency_pot_balance: 30000,
+        emergency_mode: false,
+      },
+      alerts: [
+        { id: 1, trigger_key: 'fund_below_50pct', alert_date: iso(d0), severity: 'moderate', title: 'Emergency Fund Below 50% of Target', message: 'Build your emergency pot steadily toward your 6-month target.', is_read: false }
+      ],
+      chat: [{ role: 'assistant', message: 'Hi! You are running PayPilot in GitHub Pages interactive mode (saved in your browser).' }],
+      people: [],
+      goals: [],
+      nextId: 10,
+    };
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    const st = defaultState();
+    save(st);
+    return st;
+  }
+  function save(st) { localStorage.setItem(KEY, JSON.stringify(st)); }
+  function jsonResp(data, status = 200) {
+    return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  function computeSafety(st) {
+    const spent = st.transactions.filter(t => t.tx_type !== 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
+    const essSet = new Set((st.safety.essential_categories || []).map(c => c.toLowerCase()));
+    const essSpend = st.transactions.filter(t => t.tx_type !== 'CREDIT' && essSet.has((t.category || '').toLowerCase())).reduce((s, t) => s + Number(t.amount || 0), 0);
+    const monthlyEss = Math.max(1, Number(st.profile.fixed_expenses || 0) + essSpend);
+    const pot = Number(st.safety.emergency_pot_balance || 0);
+    const cash = Number(st.profile.emergency_fund || 0);
+    const avail = cash + pot;
+    const runwayM = Number((avail / monthlyEss).toFixed(2));
+    const target = Number((st.safety.target_months * monthlyEss).toFixed(2));
+    const pct = target > 0 ? Math.min(100, Number(((avail / target) * 100).toFixed(1))) : 0;
+    const score = Math.max(5, Math.min(95, Math.round(runwayM >= 6 ? 18 : 35 + (6 - runwayM) * 8)));
+    const level = score <= 24 ? 'Low' : score <= 49 ? 'Moderate' : score <= 74 ? 'High' : 'Critical';
+    return {
+      status: 'OK',
+      runway: {
+        my_cash: cash, emergency_pot: pot, available_savings: avail, monthly_essentials: monthlyEss,
+        target_months: st.safety.target_months, runway_months: runwayM, runway_days: Math.round(runwayM * 30),
+        emergency_fund_target: target, emergency_fund_progress_pct: pct, emergency_fund_gap: Math.max(0, target - avail),
+        emergency_mode: !!st.safety.emergency_mode,
+      },
+      risk: {
+        status: 'OK', score, level,
+        factors: [{ key: 'runway', label: 'Emergency Runway', points: Math.min(30, Math.round(score * 0.5)), max_points: 30, reason: `Your savings cover ${runwayM} months of essentials.` }],
+        how_to_lower_risk: [{ factor: 'Emergency Runway', points_gainable: 15, action: 'Contribute to your Emergency Pot toward 6 months of essentials.' }],
+      },
+      forecast: {
+        spent_so_far: spent, monthly_budget: Number(st.profile.monthly_budget || 0), budget_exceed_probability: 0.22,
+        low_balance_date: null, model_used: 'run_rate', mae: 1728, mape: 3.92,
+        confidence_note: 'Interactive GitHub Pages preview mode (browser localStorage).',
+        disclaimer: 'This is a suggestion based on your PayPilot data, not financial advice.',
+        month_end: { low: Math.round(spent * 1.1), expected: Math.round(spent * 1.35), high: Math.round(spent * 1.65) },
+      },
+      alerts: st.alerts,
+      disclaimer: 'This is a suggestion based on your PayPilot data, not financial advice.',
+    };
+  }
+
+  window.fetch = async function (input, init = {}) {
+    const rawUrl = typeof input === 'string' ? input : input.url;
+    const u = new URL(rawUrl, window.location.origin);
+    let path = u.pathname;
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length && parts[0] === 'SPIC-9-') path = '/' + parts.slice(1).join('/');
+    if (!path.startsWith('/')) path = '/' + path;
+    const method = (init.method || 'GET').toUpperCase();
+    const body = init.body ? (() => { try { return JSON.parse(init.body); } catch (_) { return {}; } })() : {};
+
+    // Static assets pass through
+    if (/\.(html|js|css|svg|png|json)$/i.test(path) || path === '/') {
+      return origFetch(input, init);
+    }
+
+    const st = load();
+    if (path === '/login' || path === '/register') {
+      const email = body.email || 'demo@paypilot.in';
+      const name = body.name || email.split('@')[0];
+      return jsonResp({ access_token: 'gh-pages-demo-token', name, email, user_id: 1 }, path === '/register' ? 201 : 200);
+    }
+    if (path === '/dashboard') {
+      const spent = st.transactions.filter(t => t.tx_type !== 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const cats = {};
+      st.transactions.filter(t => t.tx_type !== 'CREDIT').forEach(t => { cats[t.category] = (cats[t.category] || 0) + Number(t.amount || 0); });
+      return jsonResp({
+        profile_incomplete: false, this_month_spending: spent, monthly_budget: st.profile.monthly_budget,
+        remaining_balance: Math.max(0, st.profile.monthly_budget - spent), financial_health_score: 78,
+        latest_transactions: st.transactions.slice(0, 5),
+        category_distribution: Object.entries(cats).map(([category, amount]) => ({ category, amount })),
+        six_month_trend: [{ month: 'Prev', amount: Math.round(spent * 0.9) }, { month: 'Current', amount: spent }],
+      });
+    }
+    if (path === '/prediction') {
+      const spent = st.transactions.filter(t => t.tx_type !== 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
+      return jsonResp({ risk_level: 'Low', daily_average: Math.round(spent / 15), projected_month_end: Math.round(spent * 1.4), projected_weekly: Math.round(spent * 0.5), warning_message: 'You are on track within your monthly budget.' });
+    }
+    if (path === '/savings-tips') {
+      return jsonResp({ tips: [{ tip: 'Keep trimming non-essential Shopping by 15% to boost your Emergency Pot.' }] });
+    }
+    if (path === '/api/categories') return jsonResp({ categories: st.categories });
+    if (path === '/transactions') {
+      if (method === 'GET') return jsonResp(st.transactions);
+      if (method === 'POST') {
+        const tx = { id: st.nextId++, ...body, category: body.category || 'Other', transaction_date: body.transaction_date || new Date().toISOString().slice(0, 10) };
+        st.transactions.unshift(tx);
+        save(st);
+        return jsonResp(tx, 201);
+      }
+    }
+    if (path.startsWith('/transactions/') && method === 'DELETE') {
+      const id = Number(path.split('/').pop());
+      st.transactions = st.transactions.filter(t => t.id !== id);
+      save(st);
+      return jsonResp({ ok: true });
+    }
+    if (path === '/api/profile/finance') {
+      if (method === 'GET') return jsonResp(st.profile);
+      if (method === 'PUT') { st.profile = { ...st.profile, ...body }; save(st); return jsonResp(st.profile); }
+    }
+    if (path === '/bank-accounts') {
+      if (method === 'GET') return jsonResp(st.banks);
+      if (method === 'POST') { const b = { id: st.nextId++, ...body }; st.banks.push(b); save(st); return jsonResp(b, 201); }
+    }
+    if (path === '/budgets') {
+      if (method === 'GET') return jsonResp(st.budgets);
+      if (method === 'POST') { const b = { id: st.nextId++, ...body }; st.budgets.push(b); save(st); return jsonResp(b, 201); }
+    }
+    if (path === '/chat/history') return jsonResp(st.chat);
+    if (path === '/chat' && method === 'POST') {
+      const reply = 'GitHub Pages preview: Your spending and Safety Center data are saved locally in your browser.';
+      st.chat.push({ role: 'user', message: body.message || '' }, { role: 'assistant', message: reply });
+      save(st);
+      return jsonResp({ reply });
+    }
+    if (path === '/api/safety/summary') return jsonResp(computeSafety(st));
+    if (path === '/api/safety/risk/history') {
+      const s = computeSafety(st);
+      return jsonResp({ history: [{ date: new Date().toISOString().slice(0, 10), score: s.risk.score, level: s.risk.level }] });
+    }
+    if (path === '/api/safety/settings' && method === 'PUT') {
+      if (body.target_months) st.safety.target_months = Number(body.target_months);
+      save(st);
+      return jsonResp(st.safety);
+    }
+    if (path === '/api/safety/pot/contribute' && method === 'POST') {
+      st.safety.emergency_pot_balance += Number(body.amount || 0);
+      save(st);
+      return jsonResp(computeSafety(st).runway);
+    }
+    if (path === '/api/safety/pot/withdraw' && method === 'POST') {
+      const amt = Number(body.amount || 0);
+      if (amt > st.safety.emergency_pot_balance) return jsonResp({ detail: 'Insufficient emergency pot balance.' }, 400);
+      st.safety.emergency_pot_balance -= amt;
+      st.transactions.unshift({ id: st.nextId++, transaction_date: new Date().toISOString().slice(0, 10), merchant: `Emergency Withdrawal (${body.reason})`, category: 'Emergency', tx_type: 'DEBIT', amount: amt, payment_method: 'Bank' });
+      save(st);
+      return jsonResp({ runway: computeSafety(st).runway, category: 'Emergency' });
+    }
+    if (path === '/api/safety/emergency-mode' && method === 'POST') {
+      st.safety.emergency_mode = !!body.enabled;
+      save(st);
+      return jsonResp(computeSafety(st));
+    }
+    if (path === '/api/safety/emergency-plan') {
+      const s = computeSafety(st);
+      return jsonResp({
+        emergency_mode: s.runway.emergency_mode, essentials_only_monthly_budget: s.runway.monthly_essentials,
+        daily_spending_limit: Math.round(s.runway.my_cash / 30), runway_before_cuts: s.runway.runway_months,
+        runway_after_50_pct_cuts: Number((s.runway.runway_months + 0.1).toFixed(2)),
+        runway_after_100_pct_cuts: Number((s.runway.runway_months + 0.2).toFixed(2)),
+        non_essential_cuts: [{ category: 'Shopping', save_50_pct: 1225, save_100_pct: 2450 }],
+        upcoming_bills: [],
+      });
+    }
+    if (path === '/api/safety/need-cash' && method === 'POST') {
+      const reqAmt = Number(body.amount || 0);
+      const days = Math.max(1, Number(body.deadline_days || 7));
+      const pot = Number(st.safety.emergency_pot_balance || 0);
+      const cuts = Math.round(2450 * Math.min(1, days / 30));
+      const usePot = Math.min(reqAmt, pot);
+      const useCuts = Math.min(reqAmt - usePot, cuts);
+      const short = Math.max(0, reqAmt - usePot - useCuts);
+      return jsonResp({
+        deadline_summary: `Over ${days} day(s): up to ₹${cuts} from non-essential cuts.`,
+        sources_in_order: [
+          { source: 'Emergency Pot', available: pot, allocated: usePot },
+          { source: 'My Savings Above 1 Month of Essentials', available: 0, allocated: 0 },
+          { source: `Non-Essential Cuts (${days}d prorated)`, available: cuts, allocated: useCuts },
+        ],
+        remaining_shortfall: short,
+        neutral_next_steps: ['Talk to family for temporary support.', 'Ask your employer for an advance.', 'Check active insurance claims.'],
+      });
+    }
+    if (path.startsWith('/api/safety/alerts/') && path.endsWith('/read')) {
+      const id = Number(path.split('/')[4]);
+      st.alerts.forEach(a => { if (a.id === id) a.is_read = true; });
+      save(st);
+      return jsonResp({ ok: true });
+    }
+    if (path === '/api/affordability/check' && method === 'POST') {
+      return jsonResp({ verdict: 'YES_NOW', explanation: 'Preview check complete. This is a suggestion, not financial advice.', numbers: {} });
+    }
+    if (path === '/api/affordability/goals') return jsonResp(st.goals);
+    if (path === '/api/affordability/reminders/due') return jsonResp([]);
+    if (path === '/api/ledger/summary') return jsonResp({ bank_balance: st.profile.emergency_fund, total_people_balance: 0, user_own_money: st.profile.emergency_fund, difference: 0, reconciled: true, people: [] });
+    if (path === '/statements/summary') return jsonResp({ total_spent: 5319, total_income: 85000, transactions: st.transactions });
+    return jsonResp({ ok: true });
+  };
+})();

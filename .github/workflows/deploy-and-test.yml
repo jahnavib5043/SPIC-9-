@@ -30,7 +30,7 @@ jobs:
       - name: Build GitHub Pages Static Bundle
         run: |
           mkdir -p _site
-          for f in index.html login.html statement.html manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
+          for f in index.html login.html statement.html static_demo_api.js manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
             if [ -f "PayPilot/$f" ]; then
               cp "PayPilot/$f" "_site/$f"
             fi
