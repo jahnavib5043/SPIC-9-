@@ -56,6 +56,34 @@ jobs:
           mkdir -p "_site/reports/latest/screenshots" "_site/reports/latest/logs"
           mkdir -p "_site/reports/history/$BUILD_DIR/screenshots" "_site/reports/history/$BUILD_DIR/logs"
 
+          for f in index.html login.html statement.html manifest.json service-worker.js icon.svg icon-192.png icon-512.png apple-touch-icon.png; do
+            if [ -f "PayPilot/$f" ]; then
+              cp "PayPilot/$f" "_site/$f"
+            fi
+          done
+          python - << 'PY'
+          import pathlib
+          site = pathlib.Path("_site")
+          repls = [
+              ("'/login.html'", "'login.html'"),
+              ('"/login.html"', '"login.html"'),
+              ("'/index.html'", "'index.html'"),
+              ('"/index.html"', '"index.html"'),
+              ('"/statement.html"', '"statement.html"'),
+              ('"/manifest.json"', '"manifest.json"'),
+              ('"/icon.svg"', '"icon.svg"'),
+              ('"/icon-192.png"', '"icon-192.png"'),
+              ('"/icon-512.png"', '"icon-512.png"'),
+              ('"/apple-touch-icon.png"', '"apple-touch-icon.png"'),
+              ("'/service-worker.js'", "'service-worker.js'"),
+          ]
+          for html_file in site.glob("*.html"):
+              txt = html_file.read_text(encoding="utf-8")
+              for old, new in repls:
+                  txt = txt.replace(old, new)
+              html_file.write_text(txt, encoding="utf-8")
+          PY
+
           if [ -f "Test Results/HTML/execution-report.html" ]; then
             cp "Test Results/HTML/execution-report.html" "_site/reports/latest/execution-report.html"
             cp "Test Results/HTML/execution-report.html" "_site/reports/history/$BUILD_DIR/execution-report.html"
