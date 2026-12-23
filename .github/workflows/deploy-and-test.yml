@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    name: Build & Deploy to GitHub Pages
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
@@ -71,6 +72,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   live-selenium-e2e:
+    name: Live Selenium E2E Tests (GitHub Pages)
     needs: build-and-deploy
     if: always() && (needs.build-and-deploy.result == 'success' || github.event_name == 'pull_request')
     runs-on: ubuntu-latest
