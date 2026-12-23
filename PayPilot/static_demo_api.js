@@ -300,10 +300,44 @@
       save(st);
       return jsonResp(p, 201);
     }
-    if (path === '/statements/summary') {
-      const spent = st.transactions.filter(t => t.tx_type !== 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
-      const inc = st.transactions.filter(t => t.tx_type === 'CREDIT').reduce((s, t) => s + Number(t.amount || 0), 0);
-      return jsonResp({ total_spent: spent, total_income: inc, net_savings: inc - spent, transactions: st.transactions });
+    if (path === '/statements/summary' || path === '/statements/export') {
+      const m = u.searchParams.get('month');
+      const y = u.searchParams.get('year');
+      const cat = u.searchParams.get('category');
+      const pm = u.searchParams.get('payment_method');
+      const rows = st.transactions.filter(t => {
+        const dt = String(t.transaction_date || '');
+        if (y && !dt.startsWith(String(y))) return false;
+        if (m && dt.slice(5, 7) !== String(m).padStart(2, '0')) return false;
+        if (cat && t.category !== cat) return false;
+        if (pm && t.payment_method !== pm) return false;
+        return true;
+      });
+      if (path === '/statements/export') {
+        const csv = ['Date,Merchant,Category,Method,Type,Owner,Amount']
+          .concat(rows.map(t => `${t.transaction_date},"${t.merchant}",${t.category},${t.payment_method},${t.tx_type},${t.owner_type || 'MINE'},${t.amount}`))
+          .join('\n');
+        return new Response(csv, { status: 200, headers: { 'Content-Type': 'text/csv' } });
+      }
+      const debits = rows.filter(t => t.tx_type !== 'CREDIT');
+      const credits = rows.filter(t => t.tx_type === 'CREDIT');
+      const totalSpending = debits.reduce((s, t) => s + Number(t.amount || 0), 0);
+      const totalCredits = credits.reduce((s, t) => s + Number(t.amount || 0), 0);
+      const cats = {};
+      const merch = {};
+      debits.forEach(t => {
+        cats[t.category] = (cats[t.category] || 0) + Number(t.amount || 0);
+        merch[t.merchant] = (merch[t.merchant] || 0) + Number(t.amount || 0);
+      });
+      const topEntry = Object.entries(merch).sort((a, b) => b[1] - a[1])[0];
+      return jsonResp({
+        total_spending: totalSpending,
+        total_credits: totalCredits,
+        transaction_count: rows.length,
+        top_merchant: topEntry ? topEntry[0] : '—',
+        category_breakdown: Object.entries(cats).map(([category, amount]) => ({ category, amount })),
+        transactions: rows,
+      });
     }
     return jsonResp({ ok: true });
   };
